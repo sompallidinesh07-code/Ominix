@@ -16,17 +16,13 @@ transformers
 torch
 
 pypdf
-
 Pillow
-
-faiss-cpu
 
 elevenlabs
 
 python-dotenv
 
 requests
-
 tiktoken
 
 numpy
@@ -39,9 +35,5 @@ beautifulsoup4
 duckduckgo-search
 
 python-multipart
-sentence-transformers
-langchain-huggingface
-transformers
-torch
 
-
+SpeechRecognition

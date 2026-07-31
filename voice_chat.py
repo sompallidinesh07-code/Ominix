@@ -1,6 +1,10 @@
 
 import tempfile
-import speech_recognition as sr
+
+try:
+    import speech_recognition as sr
+except ImportError:
+    sr = None
 
 from elevenlabs.client import ElevenLabs
 
@@ -18,12 +22,28 @@ def get_elevenlabs_client():
 
 
 def speech_to_text():
+
+    if sr is None:
+        print("SpeechRecognition not installed.")
+        return None
+
     try:
         recognizer = sr.Recognizer()
+
         with sr.Microphone() as source:
-            recognizer.adjust_for_ambient_noise(source, duration=0.5)
-            audio = recognizer.listen(source, timeout=5, phrase_time_limit=10)
+            recognizer.adjust_for_ambient_noise(
+                source,
+                duration=0.5
+            )
+
+            audio = recognizer.listen(
+                source,
+                timeout=5,
+                phrase_time_limit=10
+            )
+
         return recognizer.recognize_google(audio)
+
     except Exception as e:
         print("Voice input unavailable:", e)
         return None
