@@ -1,4 +1,5 @@
 ﻿# 🟣 Omnix — Multi-Provider AI Assistant
+ https://ominix.streamlit.app/
 
 > A sleek, glassmorphism-styled AI chat app built with **Streamlit** — supporting Gemini, Groq, and OpenRouter with PDF chat, image analysis, voice I/O, web search, code review, and persistent memory.
 
