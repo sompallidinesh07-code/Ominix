@@ -1,5 +1,8 @@
 # 🟣 Omnix — Multi-Provider AI Workspace
 
+**Live app:** https://ominix.streamlit.app/
+
+
 A Streamlit workspace for chatting with Gemini, Groq, and OpenRouter — with
 document Q&A, code and project review, image understanding, voice I/O, web
 search, and persistent memory.
