@@ -48,8 +48,8 @@ below are optional and apply only if you change hosting.
   and semantic model.
 - [ ] Optionally attach a persistent disk at `/var/data` and set
   `HF_HOME=/var/data/huggingface` to keep the PDF model cache across deploys.
-- [ ] Push the confirmed source to the host or a container registry, as
-  required by the chosen platform.
+- [x] Push the confirmed source to GitHub `main`; Render can build from the
+  linked repository.
 - [ ] Create a Render Web Service using the root Dockerfile; the image reads
   Render's `PORT` and serves the health endpoint at `/_stcore/health`.
 - [ ] Check deployed app logs for dependency, configuration, or startup errors.
