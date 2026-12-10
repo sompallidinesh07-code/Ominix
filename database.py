@@ -2,18 +2,42 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+from collections.abc import Mapping
 from typing import Any, Callable
 
 import db_local
 from auth import get_current_user
-from config import FIREBASE_CONFIG
+from config import FIREBASE_CONFIG, FIREBASE_SERVICE_ACCOUNT_JSON
+from streamlit.errors import StreamlitSecretNotFoundError
 
 logger = logging.getLogger(__name__)
 _backend: str | None = None
 _backend_detail = ""
 _root: Any = None
+
+
+def _firebase_service_account(st: Any) -> dict[str, Any]:
+    try:
+        account = st.secrets["firebase"]
+    except (KeyError, StreamlitSecretNotFoundError) as secrets_error:
+        if not FIREBASE_SERVICE_ACCOUNT_JSON:
+            raise RuntimeError(
+                "Set [firebase] in .streamlit/secrets.toml or "
+                "FIREBASE_SERVICE_ACCOUNT_JSON in the host's secrets"
+            ) from secrets_error
+        try:
+            account = json.loads(FIREBASE_SERVICE_ACCOUNT_JSON)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "FIREBASE_SERVICE_ACCOUNT_JSON must contain valid JSON"
+            ) from exc
+
+    if not isinstance(account, Mapping):
+        raise RuntimeError("Firebase service-account settings must be a JSON object")
+    return dict(account)
 
 
 def _try_realtime_database() -> Any:
@@ -33,16 +57,16 @@ def _try_realtime_database() -> Any:
         firebase_admin.delete_app(current_app)
 
     if not firebase_admin._apps:
-        try:
-            creds = dict(st.secrets["firebase"])
-        except Exception as exc:
+        creds = _firebase_service_account(st)
+        project_id = FIREBASE_CONFIG["projectId"] or creds.get("project_id")
+        if not database_url or not project_id:
             raise RuntimeError(
-                "No [firebase] service-account block found in .streamlit/secrets.toml"
-            ) from exc
+                "Set FIREBASE_DATABASE_URL and FIREBASE_PROJECT_ID in the host secrets"
+            )
         firebase_admin.initialize_app(
             credentials.Certificate(creds),
             {
-                "projectId": FIREBASE_CONFIG["projectId"],
+                "projectId": project_id,
                 "databaseURL": database_url,
             },
         )

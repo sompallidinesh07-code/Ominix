@@ -11,12 +11,14 @@ search engine, or Firebase.
 from __future__ import annotations
 
 import io
+import json
 import os
 import shutil
 import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -24,12 +26,42 @@ if ROOT not in sys.path:
 
 import attachment_manager
 import code_assistant
+import database
 import db_local
 import memory_extractor
 import pdf_chat
 import project_analyzer
 import request_manager
 import router
+
+
+# ─────────────────────────────────────────────────────────────
+#  Firebase credentials
+# ─────────────────────────────────────────────────────────────
+
+class FirebaseServiceAccountTests(unittest.TestCase):
+    def test_loads_service_account_from_environment_json(self):
+        account = {"type": "service_account", "project_id": "test-project"}
+        fake_streamlit = type("FakeStreamlit", (), {"secrets": {}})()
+
+        with patch.object(database, "FIREBASE_SERVICE_ACCOUNT_JSON", json.dumps(account)):
+            self.assertEqual(database._firebase_service_account(fake_streamlit), account)
+
+    def test_rejects_malformed_environment_json(self):
+        fake_streamlit = type("FakeStreamlit", (), {"secrets": {}})()
+
+        with patch.object(database, "FIREBASE_SERVICE_ACCOUNT_JSON", "{not-json"):
+            with self.assertRaisesRegex(RuntimeError, "must contain valid JSON"):
+                database._firebase_service_account(fake_streamlit)
+
+    def test_prefers_secrets_file_service_account(self):
+        account = {"type": "service_account", "project_id": "file-project"}
+        fake_streamlit = type(
+            "FakeStreamlit", (), {"secrets": {"firebase": account}}
+        )()
+
+        with patch.object(database, "FIREBASE_SERVICE_ACCOUNT_JSON", "{not-json"):
+            self.assertEqual(database._firebase_service_account(fake_streamlit), account)
 
 
 # ─────────────────────────────────────────────────────────────

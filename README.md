@@ -137,6 +137,30 @@ Two modes, chosen at runtime:
 
 ## Deployment
 
+### Render (Docker)
+
+1. Push the prepared repository to GitHub and create a Render **Web Service**
+   from the repository using the Docker runtime and the root `Dockerfile`.
+2. The image listens on Render's injected `PORT`; set the service health-check
+   path to `/_stcore/health`.
+3. Add `GEMINI_API_KEY`, `GROQ_API_KEY`, and `OPENROUTER_API_KEY` in Render's
+   environment settings. The app uses whichever configured provider is
+   selected.
+4. For Firebase, create a Realtime Database and enable Email/Password under
+   Firebase Authentication. Add `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`,
+   `FIREBASE_DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID`, and
+   `FIREBASE_SERVICE_ACCOUNT_JSON` to Render's environment settings. The last
+   value is the full service-account JSON object; keep it private.
+5. Choose a Render plan with enough memory and disk for the 3.28 GB image and
+   semantic embeddings. If you attach a persistent disk at `/var/data`, set
+   `HF_HOME=/var/data/huggingface` to retain the model cache between deploys.
+   Chat history is stored in Firebase, not that disk.
+
+Never commit provider keys or the service-account JSON. If the Firebase
+service-account JSON is difficult to enter as an environment variable, the
+existing `.streamlit/secrets.toml` mount method remains available for Docker
+hosts that support secret files.
+
 ### Streamlit Community Cloud
 
 1. Push the repo to GitHub. `.env`, `.streamlit/secrets.toml`, databases, and
@@ -155,15 +179,22 @@ for it.
 
 ```bash
 docker build -t omnix .
-docker run -p 8501:8501 --env-file .env omnix
+docker run -p 8501:8501 --env-file .env \
+  -v omnix-hf-cache:/root/.cache/huggingface omnix
 
 # with Firebase sync
 docker run -p 8501:8501 --env-file .env \
-  -v "$PWD/.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro" omnix
+  -v "$PWD/.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro" \
+  -v omnix-hf-cache:/root/.cache/huggingface omnix
 ```
 
-The image runs on `python:3.12-slim`, installs `requirements.txt`, and ships a
-healthcheck against `/_stcore/health`.
+The image runs on `python:3.12-slim`, installs both `requirements.txt` and
+`requirements-extras.txt`, and uses CPU-only PyTorch (no GPU/CUDA packages).
+It ships a healthcheck against `/_stcore/health` and listens on `$PORT` when
+the host supplies it (otherwise port 8501). PDF embedding downloads its model
+on first use; the named volume keeps that model cache across container
+recreations. This image uses more memory and disk than the lightweight
+Community Cloud setup.
 
 ### Notes for any host
 
