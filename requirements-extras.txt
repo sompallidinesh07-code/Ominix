@@ -1,0 +1,17 @@
+# Optional semantic PDF retrieval.
+#
+# Without these, questions about a PDF are answered from a keyword (TF-IDF)
+# index built in-process — instant, no model download, no GPU. With them, a
+# sentence-transformer embeds each chunk and retrieval becomes semantic
+# (it will match "revenue" to "income"), at the cost of roughly 2 GB of
+# dependencies and a one-time model download on first use.
+#
+# Install only on a host with the memory to spare:
+#     pip install -r requirements-extras.txt
+#
+# pdf_chat.py detects these at runtime and falls back on its own.
+
+langchain-community
+langchain-huggingface
+faiss-cpu
+sentence-transformers

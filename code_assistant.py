@@ -1,47 +1,54 @@
+"""Code-task detection and prompt templates.
+
+Detection matches whole words. Substring matching, as it was before, meant
+"latest" contained "test" and routed a question about the latest release to the
+unit-test template, "prefix" contained "fix", and "platform" contained "form" —
+the same class of bug that made the router send "explain the result of a join"
+to web search.
+"""
+
+from __future__ import annotations
+
+import re
+
+TASK_PATTERNS = (
+    ("debug", r"\b(?:debug|debugging|bug|bugs|error|errors|exception|traceback|fix|failing|crash|crashing|crash(?:es)|stack trace)\b"),
+    ("refactor", r"\b(?:refactor|refactoring|clean up|cleanup|restructure|readability|code smell|duplication)\b"),
+    ("optimize", r"\b(?:optimise|optimize|optimisation|optimization|faster|performance|time complexity|space complexity|bottleneck)\b"),
+    ("test", r"\b(?:test|tests|testing|unit test|unit tests|pytest|junit|coverage|edge cases)\b"),
+    ("explain", r"\b(?:explain|explanation|understand|walk through|walkthrough|what does|how does|teach me)\b"),
+)
+
+_COMPILED = [
+    (task, re.compile(pattern, re.IGNORECASE))
+    for task, pattern in TASK_PATTERNS
+]
+
+_EXPLAIN_OPENERS = re.compile(
+    r"^\s*(?:please\s+)?(?:explain|describe|walk me through|understand|what does|how does)\b",
+    re.IGNORECASE,
+)
+
+
 def detect_code_task(prompt):
+    """Return the task template that fits the prompt.
 
-    prompt = prompt.lower()
+    An explicit "explain …" opener wins: the user has said what they want, and
+    a question like "explain this error" is a request for understanding, not a
+    patch.
+    """
+    text = prompt or ""
 
-    if any(word in prompt for word in [
-        "debug",
-        "bug",
-        "error",
-        "fix",
-        "exception"
-    ]):
-        return "debug"
-
-    if any(word in prompt for word in [
-        "explain",
-        "understand",
-        "what does"
-    ]):
+    if _EXPLAIN_OPENERS.search(text):
         return "explain"
 
-    if any(word in prompt for word in [
-        "refactor",
-        "clean code",
-        "improve code"
-    ]):
-        return "refactor"
-
-    if any(word in prompt for word in [
-        "optimize",
-        "faster",
-        "time complexity",
-        "performance"
-    ]):
-        return "optimize"
-
-    if any(word in prompt for word in [
-        "test",
-        "unit test",
-        "pytest",
-        "junit"
-    ]):
-        return "test"
+    for task, pattern in _COMPILED:
+        if pattern.search(text):
+            return task
 
     return "generate"
+
+
 def build_code_prompt(prompt, task):
 
     prompts = {

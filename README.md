@@ -1,257 +1,198 @@
-﻿# 🟣 Omnix — Multi-Provider AI Assistant
+# 🟣 Omnix — Multi-Provider AI Workspace
 
-> A sleek, glassmorphism-styled AI chat app built with **Streamlit** — supporting Gemini, Groq, and OpenRouter with PDF chat, image analysis, voice I/O, web search, code review, and persistent memory.
+A Streamlit workspace for chatting with Gemini, Groq, and OpenRouter — with
+document Q&A, code and project review, image understanding, voice I/O, web
+search, and persistent memory.
+
+This file describes the app as it is now. The previous README described a
+different one: CSS cards that no longer exist, `PyMuPDF` and
+`langchain-google-genai` which the code never imported, Gemini 2.5 (the code
+targets 2.0/1.5), and a SQLite schema named for the project's earlier life.
 
 ---
 
-## ✨ Features
+## Features
 
 | Feature | Description |
 |---|---|
-| 💬 **Multi-Provider Chat** | Switch between Gemini 2.5 Flash, Groq (LLaMA 3.3 70B), OpenRouter, or let Auto mode pick the best available |
-| 📄 **PDF Chat** | Upload a PDF and ask questions — powered by FAISS vector search |
-| 🖼️ **Vision / Image Analysis** | Attach any image and ask Gemini to describe, extract, or reason about it |
-| 🎙️ **Voice I/O** | Speak your prompts via microphone (SpeechRecognition) and get TTS replies via ElevenLabs |
-| 🌐 **Web Search** | Omnix detects web queries and enriches answers with live DuckDuckGo search results |
-| 💻 **Code Assistant** | Attach source files for review, debugging, and explanation |
-| 📦 **Project Analyzer** | Upload a `.zip` project archive and get a full structural review |
-| 🧠 **Persistent Memory** | Automatically extracts and recalls user facts across sessions (stored in SQLite) |
-| 📋 **Copy Button** | One-click copy on every message — right-aligned for user, left-aligned for assistant |
-| 🔄 **Regenerate Response** | Replay the last assistant turn with a single click |
-| 📤 **Export Chat** | Download conversation history as a formatted file |
-| ⚙️ **Settings Page** | Manage API keys, preferences, and app behaviour in-app |
-| 🗂️ **Chat History** | Pin, rename, delete, and search past conversations |
+| 💬 **Multi-provider chat** | Gemini, Groq, OpenRouter, or **Auto**, which tries each in turn and uses the first that answers |
+| 📄 **PDF chat** | Ask questions about an uploaded PDF; retrieval is built in, no model download required |
+| 💻 **Code workspace** | Read a source file, search inside it, and ask for explanation, review, or tests |
+| 📦 **Project workspace** | Upload a `.zip`, see measured structure and stats, and ask for a review |
+| 🖼️ **Vision** | Ask Gemini about an uploaded image |
+| 🌐 **Web workspace** | DuckDuckGo search, then a synthesised answer with sources |
+| 🧠 **Memory** | Facts you mention are extracted, stored, and added to later prompts |
+| 🗂️ **Chat history** | Pin, rename, search, and delete conversations; export as text, Markdown, or PDF |
+| 🎙️ **Voice** | Dictation via SpeechRecognition, spoken replies via ElevenLabs (both optional) |
+| 🔐 **Sign-in** | Firebase email/password, or continue as a guest |
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```
-omnix/
-├── app.py                  # Main Streamlit entrypoint & orchestrator
-├── config.py               # Loads API keys from .env
-├── llm_manager.py          # Gemini / Groq / OpenRouter wrappers + auto-fallback
-├── router.py               # Intent detection (web / code / pdf / vision / chat)
-├── request_manager.py      # Builds enriched prompts per tool
-├── streaming.py            # Character-by-character streaming renderer
-│
-├── chat_ui.py              # All CSS, welcome screen, message renderer, copy button
-├── sidebar.py              # Glassmorphism sidebar — history, new chat, provider picker
-├── workspaces.py           # Workspace tabs (PDF, Code, Project, Vision, Web)
-├── settings_page.py        # In-app settings UI
-│
-├── database.py             # SQLite — chats, messages, memory
-├── chat_manager.py         # CRUD for chats and messages
-├── conversation_manager.py # Formats history into LLM-friendly context
-├── memory_manager.py       # Read / write persistent user memory
-├── memory_extractor.py     # Extracts key facts from user messages via LLM
-│
-├── pdf_chat.py             # PDF loader + FAISS vector store
-├── vision_chat.py          # Gemini vision API wrapper
-├── voice_chat.py           # SpeechRecognition + ElevenLabs TTS
-├── web_search.py           # DuckDuckGo search query builder
-├── code_assistant.py       # Code task detection + prompt builder
-├── project_analyzer.py     # Zip extractor + project tree builder
-├── attachment_manager.py   # Classifies & routes uploaded files
-├── export_chat.py          # Chat export logic
-│
-├── .env                    # API keys (not committed)
-├── .gitignore
-├── requirements.txt
-└── README.md
+app.py                    # Request pipeline and page composition
+config.py                 # Keys and config from st.secrets, then .env
+llm_manager.py            # Provider wrappers + fallback + error reporting
+router.py                 # Word-boundary intent detection (chat / pdf / web)
+request_manager.py        # Prompt assembly per attachment type
+streaming.py              # Animated (or instant) answer rendering
+
+ui.py                     # Stylesheet hooks and shared components
+sidebar.py                # Model picker, chat list, uploads, session
+chat_ui.py                # Message rendering and welcome screen
+workspaces.py             # PDF, Code, Project, Vision, Web panels
+settings_page.py          # Settings (only settings the app reads)
+
+auth/                     # Firebase sign-in + guest mode
+login.py                  # Compatibility shim over auth/
+database.py               # Storage facade with automatic local fallback
+db_local.py               # SQLite: chats, messages, memories
+chat_manager.py           # Session view of conversations
+conversation_manager.py   # History -> prompt text
+memory_extractor.py       # Rule-based fact extraction
+memory_manager.py         # Memory facade
+
+pdf_chat.py               # PDF extraction + lexical (or optional semantic) index
+project_analyzer.py       # Safe zip extraction, tree, stats, prompt budget
+attachment_manager.py     # File classification and text reads
+code_assistant.py         # Code-task detection and prompt templates
+web_search.py             # Cached DuckDuckGo search
+export_chat.py            # txt / Markdown / PDF export
+vision_chat.py            # Gemini vision
+voice_chat.py             # Transcription and TTS
+error_handler.py          # safe_execute helper
 ```
 
 ---
 
-## 🚀 Quick Start
-
-### 1. Clone the repo
+## Quick start
 
 ```bash
-git clone https://github.com/your-username/omnix.git
-cd omnix
-```
-
-### 2. Create a virtual environment
-
-```bash
+git clone <your-repo>
+cd <your-project-folder>
 python -m venv .venv
-
 # Windows
 .venv\Scripts\activate
-
 # macOS / Linux
 source .venv/bin/activate
-```
 
-### 3. Install dependencies
-
-```bash
 pip install -r requirements.txt
-```
-
-### 4. Configure API keys
-
-Create a `.env` file in the project root:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-GROQ_API_KEY=your_groq_api_key_here
-OPENROUTER_API_KEY=your_openrouter_api_key_here
-ELEVENLABS_API_KEY=your_elevenlabs_api_key_here   # Optional — for TTS
-```
-
-> **Note:** At least one of `GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY` is required. The app will automatically fall back to available providers.
-
-### 5. Run the app
-
-```bash
 streamlit run app.py
 ```
 
-Open **http://localhost:8501** in your browser.
+Open http://localhost:8501. The first screen offers **Sign in** or
+**Continue as guest** — no Firebase project is required to use the app.
 
----
+### Configuration
 
-## 🔑 API Keys — Where to Get Them
+Keys are read from `.streamlit/secrets.toml` first, then environment variables.
+Copy the template:
 
-| Key | Provider | Free Tier |
-|---|---|---|
-| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/app/apikey) | ✅ Yes |
-| `GROQ_API_KEY` | [Groq Console](https://console.groq.com/keys) | ✅ Yes |
-| `OPENROUTER_API_KEY` | [OpenRouter](https://openrouter.ai/keys) | ✅ Yes (credits) |
-| `ELEVENLABS_API_KEY` | [ElevenLabs](https://elevenlabs.io) | ✅ Yes (limited) |
-
----
-
-## 🤖 AI Providers
-
-| Mode | Primary Model | Fallback Chain |
-|---|---|---|
-| **Auto** | Gemini 2.5 Flash → Groq LLaMA 3.3 70B → OpenRouter LLaMA 3.1 8B | Tries each in order |
-| **Gemini** | Gemini 2.5 Flash (→ 1.5 Flash) | Groq → OpenRouter |
-| **Groq** | LLaMA 3.3 70B Versatile | OpenRouter → Gemini |
-| **OpenRouter** | LLaMA 3.1 8B Instruct | Groq → Gemini |
-
----
-
-## 🖥️ Workspaces
-
-Omnix organises tasks into dedicated workspace tabs accessible from the top navigation bar:
-
-- **💬 Chat** — General-purpose AI conversation with memory
-- **📄 PDF** — Upload a PDF, ask questions about its contents
-- **💻 Code** — Attach a source file for review, debugging, or explanation
-- **📦 Project** — Upload a `.zip` archive for full project analysis
-- **🖼️ Vision** — Attach an image and ask Gemini about it
-- **🌐 Web** — Real-time web-augmented answers via DuckDuckGo
-
----
-
-## 🧠 Memory System
-
-Omnix automatically extracts facts from your messages (e.g. your name, preferences, goals) and stores them in a local SQLite database. These memories are injected into every future prompt, giving the assistant personalised context across sessions.
-
----
-
-## 🗂️ Database
-
-All data is stored locally in **`mini_gemini.db`** (SQLite):
-
-- `chats` — conversation sessions (id, title, pinned, timestamp)
-- `messages` — all messages per chat (role, content, timestamp)
-- `memory` — persistent key-value user facts
-
----
-
-## 📦 Requirements
-
-Key dependencies (see `requirements.txt` for full list):
-
-```
-streamlit
-google-generativeai
-groq
-openai
-langchain
-langchain-community
-langchain-google-genai
-faiss-cpu
-PyMuPDF
-SpeechRecognition
-elevenlabs
-python-dotenv
-duckduckgo-search
+```bash
+cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 ```
 
+At minimum, set one of `GEMINI_API_KEY`, `GROQ_API_KEY`, or
+`OPENROUTER_API_KEY`. Everything else is optional:
+
+| Key | Needed for |
+|---|---|
+| `GEMINI_API_KEY` | Gemini answers, image analysis |
+| `GROQ_API_KEY` | Groq answers |
+| `OPENROUTER_API_KEY` | OpenRouter answers |
+| `ELEVENLABS_API_KEY` | Spoken replies |
+| `FIREBASE_*` | Email/password sign-in (public web config) |
+| `[firebase]` service account | Syncing chats to the Realtime Database |
+
+Never commit `.streamlit/secrets.toml` or `.env`; both are in `.gitignore`.
+
+### Storage
+
+* **Default:** local SQLite (`omnix_local.db`) in the project directory. The
+  sidebar says *Saved on this device*.
+* **With a Firebase service account:** chats and memory sync to the Realtime
+  Database and the sidebar says *Synced to Firebase Realtime Database*.
+  If Firebase is unreachable the app degrades to local storage and says why
+  instead of failing to start.
+
+SQLite does **not** persist across restarts on Streamlit Community Cloud.
+Configure Firebase if chat history has to survive a redeploy.
+
+### PDF retrieval
+
+Two modes, chosen at runtime:
+
+* **Keyword (default):** a small TF-IDF index built in-process. Zero extra
+  dependencies, instant, works on a 1 GB host.
+* **Semantic (optional):** `pip install -r requirements-extras.txt` adds
+  sentence-transformers + FAISS (roughly 2 GB, model downloaded on first use).
+  The app detects it and upgrades automatically; it falls back on its own if
+  the model cannot load.
+
 ---
 
-## ☁️ Deployment
+## Deployment
 
 ### Streamlit Community Cloud
 
-1. Push the repo to GitHub (make sure `.env` is in `.gitignore`)
-2. Go to [share.streamlit.io](https://share.streamlit.io) → **New app**
-3. Add your API keys under **Secrets** in the dashboard:
-   ```toml
-   GEMINI_API_KEY = "..."
-   GROQ_API_KEY = "..."
-   OPENROUTER_API_KEY = "..."
-   ELEVENLABS_API_KEY = "..."
-   ```
-4. Set the main file to `app.py` → **Deploy**
+1. Push the repo to GitHub. `.env`, `.streamlit/secrets.toml`, databases, and
+   `node_modules` are ignored.
+2. [share.streamlit.io](https://share.streamlit.io) → **New app** → pick the
+   repo and `app.py`.
+3. Add the keys from `.streamlit/secrets.toml.example` under
+   **Settings → Secrets**, then deploy.
+4. Optionally paste the `[firebase]` service-account block for cloud sync.
 
-> ⚠️ **Voice input** (`sr.Microphone`) requires local microphone access and is not available on cloud deployments. TTS playback via ElevenLabs works on cloud.
+`requirements.txt` is deliberately lean so the build fits the free tier; do
+**not** install `requirements-extras.txt` there unless the app has the memory
+for it.
 
-### Docker (optional)
-
-```dockerfile
-FROM python:3.11-slim
-WORKDIR /app
-COPY . .
-RUN pip install --no-cache-dir -r requirements.txt
-EXPOSE 8501
-CMD ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0"]
-```
+### Docker
 
 ```bash
 docker build -t omnix .
 docker run -p 8501:8501 --env-file .env omnix
+
+# with Firebase sync
+docker run -p 8501:8501 --env-file .env \
+  -v "$PWD/.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro" omnix
 ```
+
+The image runs on `python:3.12-slim`, installs `requirements.txt`, and ships a
+healthcheck against `/_stcore/health`.
+
+### Notes for any host
+
+* Voice **input** needs a microphone and PyAudio; it is skipped gracefully when
+  unavailable (including on cloud hosts).
+* Uploads are capped at 50 MB (`.streamlit/config.toml`).
+* Project archives are capped at 4,000 files / 120 MB uncompressed, and prompt
+  text is capped at 120k characters. Larger uploads are rejected with a message
+  rather than a provider error.
+* The app needs one provider key to answer anything. With none configured, the
+  reply explains which key each provider is missing.
 
 ---
 
-## 🛠️ Development
+## Tests
 
 ```bash
-# Run with auto-reload
-streamlit run app.py
+python -m unittest discover -s tests -v
+```
 
-# Check for syntax errors
-python -c "import py_compile, glob; [py_compile.compile(f, doraise=True) for f in glob.glob('*.py')]"
+The suite is offline and covers routing, code-task detection, memory
+extraction, SQLite scoping, PDF chunking and retrieval, archive safety
+(Zip Slip is rejected), prompt budgets, and attachment handling.
+
+For a UI smoke test without a model key:
+
+```bash
+python -c "from streamlit.testing.v1 import AppTest; at=AppTest.from_file('app.py', default_timeout=120); at.session_state['guest_mode']=True; at.run(); print([e.value for e in at.exception], len(at.chat_input))"
 ```
 
 ---
 
-## 📁 .gitignore
+## License
 
-```
-__pycache__/
-*.pyc
-.env
-*.db
-*.sqlite3
-.venv/
-.vscode/
-.idea/
-```
-
----
-
-## 📄 License
-
-MIT License — feel free to use, modify, and distribute.
-
----
-
-Built with ❤️ using Streamlit · Gemini · Groq · OpenRouter
+MIT.

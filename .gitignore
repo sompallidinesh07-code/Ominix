@@ -1,9 +1,19 @@
 .venv/
 __pycache__/
-.env
 .vscode/
 .idea/
 *.zip
 *.db
 *.sqlite3
 desktop.ini
+
+# Credentials — never commit these.
+# .streamlit/secrets.toml holds the Firebase service-account private key.
+.env
+.streamlit/secrets.toml
+*serviceAccount*.json
+node_modules/
+*.db-shm
+*.db-wal
+.pytest_cache/
+auth_backup/

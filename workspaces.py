@@ -1,638 +1,590 @@
+"""The five workspaces and the switcher that reaches them.
+
+``render_workspace_selector`` used to be an empty function that only injected
+CSS, so ``workspace_mode`` was never set and none of the five panels below
+could be opened. That is fixed here with a segmented control across the top.
+
+Layout is native throughout. The previous version wrapped panels in
+``st.markdown('<div class="workspace-glass-card">')`` and closed them with a
+second ``st.markdown``, which does not work: Streamlit renders each element
+into its own container, so the div wrapped nothing and the card styling never
+applied. ``st.container(border=True)`` does what those wrappers were reaching
+for, and it is themed from config.toml.
+"""
+
+from __future__ import annotations
+
 import streamlit as st
-import os
-import json
-from pdf_chat import get_pdf_text, process_pdf, get_chunks
+
+import ui
 from attachment_manager import read_code_file
-from project_analyzer import extract_project, build_project_tree, read_project_files
-from duckduckgo_search import DDGS
-from PIL import Image
+from pdf_chat import get_pdf_pages, get_pdf_text, pdf_error
+from project_analyzer import (
+    build_project_tree,
+    extract_project,
+    read_project_files,
+    summarize_project,
+)
+from web_search import search_error, search_results
+
+# label → (mode key, Material Symbol)
+WORKSPACES = {
+    "Chat": ("chat", "forum"),
+    "PDF": ("pdf", "description"),
+    "Code": ("code", "code"),
+    "Project": ("project", "folder_zip"),
+    "Vision": ("vision", "image"),
+    "Web": ("web", "travel_explore"),
+}
+
+_MODE_TO_LABEL = {mode: label for label, (mode, _) in WORKSPACES.items()}
+
+# Syntax highlighting hints for extensions whose name differs from the language.
+_LANGUAGE_ALIASES = {
+    "py": "python", "js": "javascript", "ts": "typescript",
+    "jsx": "javascript", "tsx": "typescript", "yml": "yaml",
+    "sh": "bash", "rb": "ruby", "rs": "rust", "kt": "kotlin",
+    "cc": "cpp", "cxx": "cpp", "h": "cpp", "hpp": "cpp",
+    "md": "markdown", "txt": "text",
+}
 
 
-def inject_workspace_css():
-    st.markdown("""
-    <style>
-    /* =========================================================
-       OMNIX WORKSPACES GLASSMORPHISM DESIGN SYSTEM
-       ========================================================= */
+# ─────────────────────────────────────────────────────────────
+#  Switcher
+# ─────────────────────────────────────────────────────────────
 
-    /* Glass Panels for Workspaces */
-    .workspace-glass-card {
-        background: rgba(17, 24, 39, 0.55) !important;
-        backdrop-filter: blur(16px) saturate(180%) !important;
-        -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 18px !important;
-        padding: 18px 20px !important;
-        margin-bottom: 16px !important;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
-        transition: all 0.25s ease-in-out !important;
-    }
+def _on_workspace_pick() -> None:
+    """Mirror a user's click into ``workspace_mode``.
 
-    .workspace-glass-card:hover {
-        border-color: rgba(139, 92, 246, 0.3) !important;
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35) !important;
-    }
-
-    .workspace-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding-bottom: 12px;
-        margin-bottom: 14px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    .workspace-title-group {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-
-    .workspace-icon-badge {
-        width: 42px;
-        height: 42px;
-        border-radius: 12px;
-        background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 22px;
-        box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
-    }
-
-    .workspace-main-title {
-        font-size: 22px;
-        font-weight: 800;
-        color: #F8FAFC;
-        margin: 0;
-        background: linear-gradient(135deg, #FFFFFF 40%, #C4B5FD 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-
-    .workspace-subtitle {
-        font-size: 12px;
-        color: #94A3B8;
-        margin-top: 2px;
-    }
-
-    /* Metric Cards Grid */
-    .metric-card {
-        background: rgba(30, 41, 59, 0.5) !important;
-        backdrop-filter: blur(12px) !important;
-        border: 1px solid rgba(139, 92, 246, 0.25) !important;
-        border-radius: 14px !important;
-        padding: 12px 14px !important;
-        text-align: center !important;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2) !important;
-    }
-
-    .metric-val {
-        font-size: 22px;
-        font-weight: 800;
-        color: #F8FAFC;
-        background: linear-gradient(135deg, #FFFFFF, #C4B5FD);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-
-    .metric-lbl {
-        font-size: 10.5px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.6px;
-        color: #94A3B8;
-        margin-top: 2px;
-    }
-
-    /* Terminal Console Styling */
-    .terminal-card {
-        background: #0D1117 !important;
-        border: 1px solid rgba(139, 92, 246, 0.3) !important;
-        border-radius: 14px !important;
-        padding: 12px 16px !important;
-        font-family: 'Fira Code', Consolas, monospace !important;
-        font-size: 12.5px !important;
-        color: #38BDF8 !important;
-        box-shadow: inset 0 2px 10px rgba(0,0,0,0.5) !important;
-    }
-
-    .terminal-line {
-        line-height: 1.6;
-    }
-
-    .terminal-prefix {
-        color: #8B5CF6;
-        font-weight: 700;
-    }
-
-    /* PDF Viewer Box */
-    .pdf-viewer-box {
-        background: rgba(17, 24, 39, 0.75);
-        backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 16px;
-        padding: 16px;
-        min-height: 380px;
-        max-height: 520px;
-        overflow-y: auto;
-        font-size: 13.5px;
-        line-height: 1.6;
-        color: #E2E8F0;
-    }
-    </style>
-    """, unsafe_allow_html=True)
+    Runs before the script body, which keeps one rule true: ``workspace_mode``
+    is the single source of truth, and the widget is reconciled to it below.
+    Without that, a workspace button that sends the user to the conversation
+    would be overruled by the still-selected pill and bounce straight back.
+    """
+    label = st.session_state.get("omnix_workspace_pick")
+    if label in WORKSPACES:
+        st.session_state.workspace_mode = WORKSPACES[label][0]
+        st.session_state.show_settings = False
 
 
-def render_workspace_selector():
-    inject_workspace_css()
+def render_workspace_selector() -> str:
+    """Draw the workspace bar and return the active mode."""
+    mode = st.session_state.get("workspace_mode", "chat")
+    label = _MODE_TO_LABEL.get(mode, "Chat")
+
+    # Seed the widget before it is instantiated — the only point at which a
+    # widget's state may be written. On a click run the callback above has
+    # already aligned the two, so this never overwrites a user's choice.
+    if st.session_state.get("omnix_workspace_pick") != label:
+        st.session_state["omnix_workspace_pick"] = label
+
+    st.space("small")
+    with st.container(key="omnix-nav"):
+        st.segmented_control(
+            "Workspace",
+            options=list(WORKSPACES),
+            selection_mode="single",
+            format_func=lambda name: f":material/{WORKSPACES[name][1]}: {name}",
+            label_visibility="collapsed",
+            key="omnix_workspace_pick",
+            on_change=_on_workspace_pick,
+        )
+    st.space("small")
+
+    return st.session_state.get("workspace_mode", "chat")
 
 
-# =========================================================
-# WORKSPACE 1: 📄 PDF Chat Workspace
-# =========================================================
-def render_pdf_workspace(uploaded_pdf, provider):
-    st.markdown("""
-    <div class="workspace-header">
-        <div class="workspace-title-group">
-            <div class="workspace-icon-badge">📄</div>
-            <div>
-                <div class="workspace-main-title">PDF Document Workspace</div>
-                <div class="workspace-subtitle">Interactive document viewer & AI analysis engine</div>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+def _to_chat(prompt: str) -> None:
+    """Queue a prompt and hand off to the conversation view."""
+    st.session_state.quick_action_prompt = prompt
+    st.session_state.workspace_mode = "chat"
+    st.rerun()
+
+
+def _action_button(label: str, icon: str, prompt: str, key: str) -> None:
+    if st.button(label, icon=f":material/{icon}:", key=key, width="stretch"):
+        _to_chat(prompt)
+
+
+# ─────────────────────────────────────────────────────────────
+#  1. PDF
+# ─────────────────────────────────────────────────────────────
+
+def render_pdf_workspace(uploaded_pdf, provider) -> None:
+    ui.page_header(
+        "description", "PDF workspace", "Read a document and question it"
+    )
 
     if not uploaded_pdf:
-        st.info("💡 Please upload a PDF file using the sidebar attachment section to begin document analysis.")
+        ui.empty_state(
+            "upload_file",
+            "No document loaded",
+            "Attach a PDF from the sidebar to read it here and ask questions "
+            "about its contents.",
+        )
         return
 
-    # Extract text from PDF
-    pdf_text = get_pdf_text(uploaded_pdf)
-    pages = [p for p in pdf_text.split("\n\n") if p.strip()]
+    pages = get_pdf_pages(uploaded_pdf)
     if not pages:
-        pages = [pdf_text] if pdf_text else ["No readable text extracted."]
-
-    # Session state for PDF pagination
-    if "pdf_page_idx" not in st.session_state:
-        st.session_state.pdf_page_idx = 0
-
-    col_left, col_center, col_right = st.columns([1, 2, 1.3])
-
-    # -------------------------
-    # LEFT PANEL: File & Nav
-    # -------------------------
-    with col_left:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**📂 Document Info**")
-        st.write(f"📄 **Name:** `{uploaded_pdf.name}`")
-        st.write(f"📦 **Size:** `{round(uploaded_pdf.size/1024, 1)} KB`")
-        st.write(f"📖 **Pages / Sections:** `{len(pages)}`")
-
-        st.divider()
-        st.markdown("**🔍 Search Inside PDF**")
-        pdf_search = st.text_input("Search term...", key="pdf_search_kw", placeholder="Type keyword...")
-        if pdf_search:
-            matches = [i + 1 for i, page in enumerate(pages) if pdf_search.lower() in page.lower()]
-            if matches:
-                st.success(f"Found in page(s): {matches[:5]}")
-            else:
-                st.warning("No matches found.")
-
-        st.divider()
-        st.markdown("**📌 Bookmarks**")
-        if st.button("🔖 Bookmark Current Page", key="bm_page_btn", use_container_width=True):
-            st.toast(f"Page {st.session_state.pdf_page_idx + 1} bookmarked!")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # -------------------------
-    # CENTER PANEL: Viewer
-    # -------------------------
-    with col_center:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-
-        nav_col1, nav_col2, nav_col3 = st.columns([1, 2, 1])
-        with nav_col1:
-            if st.button("◀ Prev", key="pdf_prev_btn", use_container_width=True):
-                if st.session_state.pdf_page_idx > 0:
-                    st.session_state.pdf_page_idx -= 1
-                    st.rerun()
-        with nav_col2:
-            st.markdown(f"<div style='text-align: center; font-weight: 700; color: #C4B5FD; padding-top: 6px;'>Page {st.session_state.pdf_page_idx + 1} of {len(pages)}</div>", unsafe_allow_html=True)
-        with nav_col3:
-            if st.button("Next ▶", key="pdf_next_btn", use_container_width=True):
-                if st.session_state.pdf_page_idx < len(pages) - 1:
-                    st.session_state.pdf_page_idx += 1
-                    st.rerun()
-
-        # PDF Content Display Box
-        current_page_text = pages[st.session_state.pdf_page_idx]
-        st.markdown(f'<div class="pdf-viewer-box">{current_page_text}</div>', unsafe_allow_html=True)
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # -------------------------
-    # RIGHT PANEL: AI Insights
-    # -------------------------
-    with col_right:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**🤖 AI Document Insights**")
-
-        if st.button("⚡ Summarize PDF", key="btn_pdf_sum", use_container_width=True):
-            st.session_state.quick_action_prompt = "Summarize the key points of the uploaded PDF document."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("🔑 Key Takeaways", key="btn_pdf_kw", use_container_width=True):
-            st.session_state.quick_action_prompt = "List the top 5 key takeaways from this PDF."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("🎯 Extract Citations", key="btn_pdf_cit", use_container_width=True):
-            st.session_state.quick_action_prompt = "Extract important quotes and citations from this document."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        st.divider()
-
-        st.download_button(
-            "📥 Download PDF Text",
-            data=pdf_text,
-            file_name=f"{uploaded_pdf.name}.txt",
-            mime="text/plain",
-            use_container_width=True
+        st.warning(
+            pdf_error() or "No readable text could be extracted from this PDF."
         )
-        st.markdown('</div>', unsafe_allow_html=True)
+        return
+
+    total = len(pages)
+
+    # The slider's own key is the page number, so there is exactly one place
+    # the current page lives. Clamp it here, before the widget exists — a
+    # smaller document replacing a larger one would otherwise leave a stored
+    # page number out of range, which the slider rejects.
+    stored = st.session_state.get("pdf_page", 1)
+    st.session_state["pdf_page"] = min(max(1, int(stored)), total)
+
+    left, centre, right = st.columns([1, 2, 1.2], gap="medium")
+
+    with left:
+        ui.eyebrow("Document")
+        with st.container(border=True):
+            st.markdown(f"**{uploaded_pdf.name}**")
+            st.caption(
+                f"{_kb(uploaded_pdf.size)} · "
+                f"{total} page{'s' if total != 1 else ''}"
+            )
+
+        ui.eyebrow("Find")
+        term = st.text_input(
+            "Search inside the document",
+            key="pdf_search_kw",
+            placeholder="Search term",
+            label_visibility="collapsed",
+        )
+        if term:
+            hits = [
+                i + 1 for i, page in enumerate(pages) if term.lower() in page.lower()
+            ]
+            if hits:
+                st.caption(f"Found on {len(hits)} page(s): {_page_list(hits)}")
+                # Jumping to the first hit is the reason anyone searches a
+                # document; reporting the count alone leaves the work undone.
+                # Safe to write pdf_page here — the slider comes later.
+                if st.button(
+                    f"Go to page {hits[0]}",
+                    icon=":material/arrow_forward:",
+                    key="pdf_jump",
+                    width="stretch",
+                ):
+                    st.session_state["pdf_page"] = hits[0]
+                    st.rerun()
+            else:
+                st.caption("No matches.")
+
+    with centre:
+        if total > 1:
+            st.slider(
+                "Page",
+                min_value=1,
+                max_value=total,
+                key="pdf_page",
+                label_visibility="collapsed",
+            )
+        page_number = st.session_state["pdf_page"]
+        ui.eyebrow(f"Page {page_number} of {total}")
+
+        body = pages[page_number - 1]
+        ui.reader(body or "This page contains no extractable text.")
+
+    with right:
+        ui.eyebrow("Ask about this")
+        _action_button(
+            "Summarise", "summarize", "Summarise the key points of the "
+            "uploaded PDF document.", "btn_pdf_sum",
+        )
+        _action_button(
+            "Key takeaways", "key", "List the most important takeaways from "
+            "this PDF, with the page each one came from.", "btn_pdf_kw",
+        )
+        _action_button(
+            "Find the claims", "format_quote", "Extract the main claims and "
+            "any quotes or citations from this document.", "btn_pdf_cit",
+        )
+
+        ui.eyebrow("Export")
+        st.download_button(
+            "Download text",
+            data=get_pdf_text(uploaded_pdf),
+            file_name=f"{uploaded_pdf.name.rsplit('.', 1)[0]}.txt",
+            mime="text/plain",
+            icon=":material/download:",
+            width="stretch",
+        )
 
 
-# =========================================================
-# WORKSPACE 2: 💻 Code Assistant Workspace
-# =========================================================
-def render_code_workspace(uploaded_code, provider):
-    st.markdown("""
-    <div class="workspace-header">
-        <div class="workspace-title-group">
-            <div class="workspace-icon-badge">💻</div>
-            <div>
-                <div class="workspace-main-title">Code Assistant Workspace</div>
-                <div class="workspace-subtitle">VS Code & Cursor inspired AI development environment</div>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+# ─────────────────────────────────────────────────────────────
+#  2. Code
+# ─────────────────────────────────────────────────────────────
+
+def render_code_workspace(uploaded_code, provider) -> None:
+    ui.page_header("code", "Code workspace", "Read a file and ask about it")
 
     if not uploaded_code:
-        st.info("💡 Please upload a code file (.py, .js, .ts, .java, .cpp, .html, .sql, etc.) via the sidebar attachments section.")
+        ui.empty_state(
+            "upload_file",
+            "No file loaded",
+            "Attach a source file from the sidebar — Python, JavaScript, Java, "
+            "C++, SQL, HTML and similar are all read as text.",
+        )
         return
 
-    code_content = read_code_file(uploaded_code) or ""
-    line_count = len(code_content.splitlines())
-    ext = uploaded_code.name.rsplit(".", 1)[-1].lower() if "." in uploaded_code.name else "python"
+    content = read_code_file(uploaded_code) or ""
+    if not content.strip():
+        st.warning("This file appears to be empty or is not readable as text.")
+        return
 
-    col_left, col_center, col_right = st.columns([1, 2, 1.2])
+    lines = content.splitlines()
+    extension = (
+        uploaded_code.name.rsplit(".", 1)[-1].lower()
+        if "." in uploaded_code.name
+        else ""
+    )
+    language = _LANGUAGE_ALIASES.get(extension, extension or "text")
 
-    # -------------------------
-    # LEFT PANEL: Explorer
-    # -------------------------
-    with col_left:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**📁 Project Explorer**")
-        st.markdown(f"📄 `{uploaded_code.name}`")
-        st.write(f"🏷️ **Language:** `{ext.upper()}`")
-        st.write(f"📏 **Lines:** `{line_count}`")
-        st.write(f"📦 **Size:** `{round(uploaded_code.size/1024, 1)} KB`")
+    left, centre, right = st.columns([1, 2, 1.2], gap="medium")
 
-        st.divider()
-        st.markdown("**🔍 Code Search**")
-        search_kw = st.text_input("Find in code...", key="code_find_kw", placeholder="Search symbol...")
-        if search_kw:
-            found_lines = [i + 1 for i, line in enumerate(code_content.splitlines()) if search_kw.lower() in line.lower()]
-            if found_lines:
-                st.success(f"Matches on line(s): {found_lines[:5]}")
+    with left:
+        ui.eyebrow("File")
+        with st.container(border=True):
+            st.markdown(f"**{uploaded_code.name}**")
+            st.caption(
+                f"{language} · {len(lines)} lines · {_kb(uploaded_code.size)}"
+            )
+
+        ui.eyebrow("Find")
+        term = st.text_input(
+            "Search in file",
+            key="code_find_kw",
+            placeholder="Symbol or text",
+            label_visibility="collapsed",
+        )
+        if term:
+            hits = [
+                (i + 1, line.strip())
+                for i, line in enumerate(lines)
+                if term.lower() in line.lower()
+            ]
+            if hits:
+                st.caption(f"{len(hits)} match(es)")
+                # Showing the matching line, not just its number, is what
+                # makes a search result useful without scrolling to it.
+                for number, text in hits[:8]:
+                    st.code(f"{number}: {text[:70]}", language=None)
             else:
-                st.warning("No matches.")
+                st.caption("No matches.")
 
-        st.markdown('</div>', unsafe_allow_html=True)
+    with centre:
+        ui.eyebrow("Source")
+        st.code(content, language=language, line_numbers=True, height=520)
 
-    # -------------------------
-    # CENTER PANEL: Editor View
-    # -------------------------
-    with col_center:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown(f"**💻 Editor — {uploaded_code.name}**")
-        st.code(code_content, language=ext if ext != "py" else "python", line_numbers=True)
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # -------------------------
-    # RIGHT PANEL: AI Copilot
-    # -------------------------
-    with col_right:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**⚡ AI Developer Actions**")
-
-        if st.button("🐛 Find Bugs", key="btn_code_bugs", use_container_width=True):
-            st.session_state.quick_action_prompt = "Analyze this code and find bugs or errors."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("💡 Explain Code", key="btn_code_expl", use_container_width=True):
-            st.session_state.quick_action_prompt = "Explain how this code works step by step."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("⚡ Optimize Performance", key="btn_code_opt", use_container_width=True):
-            st.session_state.quick_action_prompt = "Optimize this code for speed and memory efficiency."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("⚙️ Refactor Code", key="btn_code_ref", use_container_width=True):
-            st.session_state.quick_action_prompt = "Refactor this code following clean code best practices."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("💬 Add Inline Comments", key="btn_code_comm", use_container_width=True):
-            st.session_state.quick_action_prompt = "Add detailed comments and docstrings to this code."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # -------------------------
-    # BOTTOM PANEL: Terminal
-    # -------------------------
-    st.markdown("""
-    <div class="terminal-card">
-        <div class="terminal-line"><span class="terminal-prefix">[Omnix Code Engine v1.0]</span> Code file successfully loaded. Ready for analysis.</div>
-        <div class="terminal-line"><span class="terminal-prefix">[Status]</span> Syntax Check: OK | Encoding: UTF-8</div>
-    </div>
-    """, unsafe_allow_html=True)
+    with right:
+        ui.eyebrow("Ask about this")
+        _action_button(
+            "Explain it", "lightbulb",
+            "Explain how this code works, step by step.", "btn_code_expl",
+        )
+        _action_button(
+            "Find bugs", "bug_report",
+            "Review this code for bugs, edge cases and likely runtime errors.",
+            "btn_code_bugs",
+        )
+        _action_button(
+            "Refactor", "auto_fix_high",
+            "Refactor this code for clarity, and explain each change.",
+            "btn_code_ref",
+        )
+        _action_button(
+            "Speed it up", "speed",
+            "Find the performance bottlenecks in this code and suggest fixes.",
+            "btn_code_opt",
+        )
+        _action_button(
+            "Document it", "comment",
+            "Add docstrings and comments to this code, explaining why rather "
+            "than what.", "btn_code_comm",
+        )
 
 
-# =========================================================
-# WORKSPACE 3: 📦 Project Analyzer Workspace
-# =========================================================
-def render_project_workspace(uploaded_project, provider):
-    st.markdown("""
-    <div class="workspace-header">
-        <div class="workspace-title-group">
-            <div class="workspace-icon-badge">📦</div>
-            <div>
-                <div class="workspace-main-title">Project Analyzer Workspace</div>
-                <div class="workspace-subtitle">Complete AI-powered project structure & architecture inspection</div>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+# ─────────────────────────────────────────────────────────────
+#  3. Project
+# ─────────────────────────────────────────────────────────────
+
+def render_project_workspace(uploaded_project, provider) -> None:
+    ui.page_header(
+        "folder_zip", "Project workspace", "Inspect a whole codebase at once"
+    )
 
     if not uploaded_project:
-        st.info("💡 Please upload a project ZIP file via the sidebar attachments section to perform full repository analysis.")
+        ui.empty_state(
+            "folder_zip",
+            "No project loaded",
+            "Attach a .zip of your project from the sidebar to see its "
+            "structure and ask about the codebase as a whole.",
+        )
         return
 
-    # Extract project ZIP
-    extract_path = extract_project(uploaded_project)
-    project_tree = build_project_tree(extract_path)
-    file_contents = read_project_files(extract_path)
+    try:
+        with st.spinner("Reading the archive…"):
+            extract_path = extract_project(uploaded_project)
+            tree = build_project_tree(extract_path)
+            stats = summarize_project(extract_path)
+    except Exception as exc:
+        st.error(f"Could not read this archive: {exc}")
+        return
 
-    total_files = len(file_contents)
-    total_loc = sum(len(c.splitlines()) for c in file_contents.values())
+    if not stats["files"]:
+        st.warning(
+            "No source files found in the archive. Check that the zip contains "
+            "the project itself rather than a single nested folder of binaries."
+        )
+        return
 
-    col_left, col_center, col_right = st.columns([1.1, 1.8, 1.1])
+    ui.eyebrow("Measured")
+    figures = st.columns(4)
+    # Every figure below is counted from the files. The previous version
+    # multiplied the file count by three to invent a function total and
+    # printed a fixed "A+" grade.
+    with figures[0]:
+        ui.stat(f"{stats['files']:,}", "Source files")
+    with figures[1]:
+        ui.stat(f"{stats['lines']:,}", "Lines")
+    with figures[2]:
+        ui.stat(f"{stats['definitions']:,}", "Definitions")
+    with figures[3]:
+        ui.stat(f"{stats['avg_file_lines']:,}", "Avg lines/file")
 
-    # -------------------------
-    # LEFT PANEL: Tree & Files
-    # -------------------------
-    with col_left:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**📁 Project Structure**")
-        st.code(project_tree[:1500], language="text")
-        st.markdown('</div>', unsafe_allow_html=True)
+    st.space("small")
+    left, right = st.columns([1.6, 1], gap="medium")
 
-    # -------------------------
-    # CENTER PANEL: Overview & Metrics
-    # -------------------------
-    with col_center:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**📊 Project Metrics & Overview**")
+    with left:
+        ui.eyebrow("Structure")
+        ui.reader(tree or "Empty archive.")
 
-        # 4 Metric Cards Grid
-        m1, m2, m3, m4 = st.columns(4)
-        with m1:
-            st.markdown(f'<div class="metric-card"><div class="metric-val">{total_files}</div><div class="metric-lbl">Source Files</div></div>', unsafe_allow_html=True)
-        with m2:
-            st.markdown(f'<div class="metric-card"><div class="metric-val">{total_loc}</div><div class="metric-lbl">Total Lines</div></div>', unsafe_allow_html=True)
-        with m3:
-            st.markdown(f'<div class="metric-card"><div class="metric-val">{max(1, total_files * 3)}</div><div class="metric-lbl">Functions</div></div>', unsafe_allow_html=True)
-        with m4:
-            st.markdown(f'<div class="metric-card"><div class="metric-val">A+</div><div class="metric-lbl">Health Grade</div></div>', unsafe_allow_html=True)
+    with right:
+        ui.eyebrow("Composition")
+        with st.container(border=True):
+            for name, count in stats["languages"].most_common(6):
+                bar_left, bar_right = st.columns([1, 2], vertical_alignment="center")
+                with bar_left:
+                    st.caption(name)
+                with bar_right:
+                    st.progress(
+                        count / stats["files"],
+                        text=f"{count:,} files ({count / stats['files']:.0%})",
+                    )
 
-        st.divider()
+        if stats["stack"]:
+            ui.eyebrow("Detected")
+            with st.container(horizontal=True, gap="small"):
+                for item in stats["stack"][:8]:
+                    st.badge(item, color="violet")
 
-        st.markdown("**💻 Tech Stack Detected**")
-        st.markdown("`Python` &bull; `Streamlit` &bull; `FAISS` &bull; `HuggingFace` &bull; `LangChain` &bull; `SQLite`", unsafe_allow_html=True)
+        if stats["largest"][0]:
+            ui.eyebrow("Largest file")
+            st.caption(f"{stats['largest'][0]} — {stats['largest'][1]:,} lines")
 
-        st.markdown('</div>', unsafe_allow_html=True)
+        ui.eyebrow("Ask about this")
+        _action_button(
+            "Architecture review", "architecture",
+            "Review the architecture of this project: how it is organised, "
+            "where the seams are, and what you would change.", "btn_proj_arch",
+        )
+        _action_button(
+            "Security review", "shield",
+            "Review this project for security problems, including secrets in "
+            "source, injection risks and unsafe defaults.", "btn_proj_sec",
+        )
+        _action_button(
+            "Write a README", "description",
+            "Write a README for this project: what it does, how to run it, "
+            "and how the pieces fit together.", "btn_proj_docs",
+        )
 
-    # -------------------------
-    # RIGHT PANEL: AI Actions
-    # -------------------------
-    with col_right:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**🤖 Project AI Actions**")
-
-        if st.button("🏗️ Architecture Review", key="btn_proj_arch", use_container_width=True):
-            st.session_state.quick_action_prompt = "Provide a high-level architecture review of this project codebase."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("🛡️ Security Audit", key="btn_proj_sec", use_container_width=True):
-            st.session_state.quick_action_prompt = "Perform a security analysis on this project repository."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("⚡ Performance Review", key="btn_proj_perf", use_container_width=True):
-            st.session_state.quick_action_prompt = "Analyze the project performance and suggest optimizations."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("📄 Generate Documentation", key="btn_proj_docs", use_container_width=True):
-            st.session_state.quick_action_prompt = "Generate comprehensive README documentation for this project."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        st.markdown('</div>', unsafe_allow_html=True)
+    # Loaded lazily: the file bodies are only needed if the user asks for them.
+    with st.expander("File contents sent to the model"):
+        contents = read_project_files(extract_path)
+        st.caption(f"{len(contents):,} characters across {stats['files']} files")
+        st.code(contents[:20000] or "No readable files.", language=None, height=300)
 
 
-# =========================================================
-# WORKSPACE 4: 🖼️ Vision AI Workspace
-# =========================================================
-def render_vision_workspace(uploaded_image, provider):
-    st.markdown("""
-    <div class="workspace-header">
-        <div class="workspace-title-group">
-            <div class="workspace-icon-badge">🖼️</div>
-            <div>
-                <div class="workspace-main-title">Vision AI Workspace</div>
-                <div class="workspace-subtitle">Computer vision analysis, object detection & OCR text extraction</div>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+# ─────────────────────────────────────────────────────────────
+#  4. Vision
+# ─────────────────────────────────────────────────────────────
+
+def render_vision_workspace(uploaded_image, provider) -> None:
+    ui.page_header("image", "Vision workspace", "Look at an image and ask about it")
 
     if not uploaded_image:
-        st.info("💡 Please upload an image (PNG, JPG, JPEG) using the sidebar attachment section to begin vision analysis.")
+        ui.empty_state(
+            "add_photo_alternate",
+            "No image loaded",
+            "Attach a PNG, JPG or WEBP from the sidebar to inspect it and ask "
+            "questions about what it shows.",
+        )
         return
 
-    image_obj = Image.open(uploaded_image)
-    width, height = image_obj.size
-
-    col_left, col_center, col_right = st.columns([1, 2, 1.2])
-
-    # -------------------------
-    # LEFT PANEL: Info & Presets
-    # -------------------------
-    with col_left:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**🖼️ Image Information**")
-        st.write(f"📄 **Name:** `{uploaded_image.name}`")
-        st.write(f"📐 **Dimensions:** `{width} x {height} px`")
-        st.write(f"📦 **Size:** `{round(uploaded_image.size/1024, 1)} KB`")
-        st.write(f"🏷️ **Format:** `{image_obj.format}`")
-
-        st.divider()
-        st.markdown("**⚡ Quick Vision Tasks**")
-        if st.button("👁️ Describe Scene", key="vis_btn_desc", use_container_width=True):
-            st.session_state.quick_action_prompt = "Describe the scene in detail, including key elements and background."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("📝 OCR Text Extraction", key="vis_btn_ocr", use_container_width=True):
-            st.session_state.quick_action_prompt = "Extract all readable text from this image (OCR)."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("🔍 Object Detection", key="vis_btn_obj", use_container_width=True):
-            st.session_state.quick_action_prompt = "Identify and list all distinct objects visible in this image."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # -------------------------
-    # CENTER PANEL: Large Preview
-    # -------------------------
-    with col_center:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**🔍 High-Resolution Preview**")
-        st.image(image_obj, use_container_width=True)
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # -------------------------
-    # RIGHT PANEL: Vision AI Copilot
-    # -------------------------
-    with col_right:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**🤖 AI Vision Copilot**")
-
-        st.markdown("**Suggested Questions:**")
-        if st.button("❓ What is the main subject?", key="vis_q1", use_container_width=True):
-            st.session_state.quick_action_prompt = "What is the main subject of this image?"
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        if st.button("❓ Describe colors & mood", key="vis_q2", use_container_width=True):
-            st.session_state.quick_action_prompt = "Describe the color palette, lighting, and mood of this image."
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
-
-        st.divider()
-
-        vision_prompt = st.text_area("Ask Vision AI...", placeholder="e.g. Is there any text in this photo?", key="vis_custom_input", height=90)
-        if st.button("🚀 Analyze with Vision AI", key="vis_submit_btn", use_container_width=True):
-            if vision_prompt and vision_prompt.strip():
-                st.session_state.quick_action_prompt = vision_prompt.strip()
-                st.session_state.workspace_mode = "chat"
-                st.rerun()
-
-        st.markdown('</div>', unsafe_allow_html=True)
-
-
-# =========================================================
-# WORKSPACE 5: 🌐 Web Search Workspace
-# =========================================================
-def render_web_workspace(provider):
-    st.markdown("""
-    <div class="workspace-header">
-        <div class="workspace-title-group">
-            <div class="workspace-icon-badge">🌐</div>
-            <div>
-                <div class="workspace-main-title">Web Search Workspace</div>
-                <div class="workspace-subtitle">Perplexity & Raycast inspired real-time web search & synthesis engine</div>
-            </div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-    col_input, col_btn = st.columns([4, 1])
-
-    with col_input:
-        search_query = st.text_input("Search the web...", placeholder="🔍 Search topics, news, documentation, or facts...", key="web_workspace_query", label_visibility="collapsed")
-
-    with col_btn:
-        search_click = st.button("🔎 Search", key="web_workspace_btn", use_container_width=True)
-
-    st.markdown('</div>', unsafe_allow_html=True)
-
-    if not search_query:
-        st.info("💡 Enter a search query above to explore real-time search results and AI-generated summaries.")
-        return
-
-    # Execute DuckDuckGo Web Search
-    results = []
     try:
-        with DDGS() as ddgs:
-            results = list(ddgs.text(search_query, max_results=6))
-    except Exception as e:
-        st.error(f"Search failed: {str(e)}")
+        from PIL import Image
 
-    col_left, col_right = st.columns([2.2, 1])
+        uploaded_image.seek(0)
+        image = Image.open(uploaded_image)
+        image.load()
+    except ImportError:
+        st.error("Image support needs Pillow. Run: pip install Pillow")
+        return
+    except Exception as exc:
+        st.error(f"Could not open this image: {exc}")
+        return
 
-    with col_left:
-        st.markdown("**🌐 Search Results**")
+    width, height = image.size
+    left, right = st.columns([2, 1], gap="medium")
 
+    with left:
+        ui.eyebrow("Preview")
+        st.image(image, width="stretch")
+
+    with right:
+        ui.eyebrow("Image")
+        with st.container(border=True):
+            st.markdown(f"**{uploaded_image.name}**")
+            st.caption(
+                f"{image.format or 'unknown'} · {width}×{height} px · "
+                f"{_kb(uploaded_image.size)} · {image.mode}"
+            )
+
+        ui.eyebrow("Ask about this")
+        _action_button(
+            "Describe it", "visibility",
+            "Describe this image in detail, including the setting and "
+            "anything notable in the background.", "vis_btn_desc",
+        )
+        _action_button(
+            "Read the text", "text_fields",
+            "Transcribe all readable text in this image, preserving its "
+            "layout where you can.", "vis_btn_ocr",
+        )
+        _action_button(
+            "List what's in it", "search",
+            "List the distinct objects visible in this image.", "vis_btn_obj",
+        )
+
+        ui.eyebrow("Or ask your own")
+        question = st.text_area(
+            "Question about the image",
+            placeholder="e.g. What does the chart on the left show?",
+            key="vis_custom_input",
+            height=90,
+            label_visibility="collapsed",
+        )
+        if st.button(
+            "Ask",
+            icon=":material/send:",
+            key="vis_submit_btn",
+            type="primary",
+            width="stretch",
+            disabled=not question.strip(),
+        ):
+            _to_chat(question.strip())
+
+
+# ─────────────────────────────────────────────────────────────
+#  5. Web
+# ─────────────────────────────────────────────────────────────
+
+def render_web_workspace(provider) -> None:
+    ui.page_header(
+        "travel_explore", "Web workspace", "Search, then have the answer synthesised"
+    )
+
+    query = st.text_input(
+        "Search the web",
+        placeholder="Search topics, news, documentation or facts",
+        key="web_workspace_query",
+        label_visibility="collapsed",
+    )
+
+    if not query.strip():
+        ui.empty_state(
+            "search",
+            "Nothing searched yet",
+            "Type a query above. Results appear here, and Omnix can read them "
+            "and write you an answer.",
+        )
+        return
+
+    # Results are cached for ten minutes inside search_results, so typing does
+    # not fire a request per keystroke.
+    with st.spinner("Searching…"):
+        results = search_results(query)
+
+    left, right = st.columns([2.2, 1], gap="medium")
+
+    with left:
+        ui.eyebrow(f"{len(results)} result(s)")
         if not results:
-            st.warning("No search results found for your query.")
-        else:
-            for idx, res in enumerate(results):
-                st.markdown(f"""
-                <div class="workspace-glass-card" style="margin-bottom: 12px; padding: 14px;">
-                    <div style="font-size: 11px; color: #8B5CF6; font-weight: 700; text-transform: uppercase;">
-                        🌐 {res.get('href', 'duckduckgo.com')}
-                    </div>
-                    <div style="font-size: 15px; font-weight: 700; color: #F8FAFC; margin: 4px 0;">
-                        {res.get('title', 'Untitled')}
-                    </div>
-                    <div style="font-size: 13px; color: #CBD5E1; line-height: 1.4;">
-                        {res.get('body', '')}
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+            st.warning(search_error() or "No results found for that query.")
+        for result in results:
+            ui.result_card(
+                _host(result["href"]),
+                result["title"],
+                result["body"],
+                result["href"],
+            )
 
-    with col_right:
-        st.markdown('<div class="workspace-glass-card">', unsafe_allow_html=True)
-        st.markdown("**🤖 AI Web Synthesis**")
+    with right:
+        ui.eyebrow("Ask about this")
+        _action_button(
+            "Synthesise an answer", "auto_awesome",
+            f"Search the web and write a clear answer to: {query}",
+            "btn_synth_web",
+        )
+        _action_button(
+            "Just the facts", "list",
+            f"Search the web and give me the key facts about: {query}",
+            "btn_facts_web",
+        )
+        st.caption(
+            "Both open the conversation, where the answer is written with "
+            "these results as context."
+        )
 
-        if st.button("⚡ Synthesize Answer", key="btn_synth_web", use_container_width=True):
-            st.session_state.quick_action_prompt = f"Search the web and synthesize an answer for: {search_query}"
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
 
-        if st.button("📌 Key Facts & Bullet Points", key="btn_facts_web", use_container_width=True):
-            st.session_state.quick_action_prompt = f"Extract key facts and bullet points about: {search_query}"
-            st.session_state.workspace_mode = "chat"
-            st.rerun()
+# ─────────────────────────────────────────────────────────────
+#  Helpers
+# ─────────────────────────────────────────────────────────────
 
-        st.divider()
+def _kb(size: object) -> str:
+    try:
+        value = float(size)
+    except (TypeError, ValueError):
+        return "unknown size"
+    if value < 1024:
+        return f"{value:.0f} B"
+    if value < 1024 * 1024:
+        return f"{value / 1024:.1f} KB"
+    return f"{value / (1024 * 1024):.1f} MB"
 
-        st.markdown("**🔖 Recent Searches**")
-        st.markdown(f"• `{search_query[:30]}`")
-        st.markdown('</div>', unsafe_allow_html=True)
+
+def _host(url: str) -> str:
+    """Domain only, which is what tells a reader whether to trust a result."""
+    if not url:
+        return "unknown source"
+    cleaned = url.split("//")[-1]
+    return cleaned.split("/")[0].removeprefix("www.")
+
+
+def _page_list(pages: list[int]) -> str:
+    shown = ", ".join(str(p) for p in pages[:5])
+    return f"{shown}…" if len(pages) > 5 else shown
+
+
+def inject_workspace_css() -> None:
+    """Deprecated. Styling now lives in config.toml and ``ui.apply_chrome``."""
+    return

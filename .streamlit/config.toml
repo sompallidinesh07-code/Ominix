@@ -1,0 +1,75 @@
+# =============================================================
+#  Omnix — theme & server configuration
+#
+#  All colour, type and radius decisions live here. Streamlit
+#  applies these natively, so they survive version upgrades and
+#  cannot be cancelled out by stray CSS.
+#
+#  Direction: sleek dark slate. Neutral, low-chroma greys carry
+#  the layout; a single violet accent marks anything actionable.
+# =============================================================
+
+[theme]
+base = "dark"
+
+# ── Colour ───────────────────────────────────────────────────
+primaryColor = "#7C5CFF"            # actions, focus rings, active tab
+backgroundColor = "#0B0E14"         # main canvas — near-black slate
+secondaryBackgroundColor = "#151A23" # cards, widgets, code fences
+textColor = "#E4E7EB"
+linkColor = "#A78BFA"
+borderColor = "#232A36"             # hairline, not a bevel
+codeBackgroundColor = "#0E1219"
+codeTextColor = "#D6DCE5"
+
+# Semantic colours — status chips, badges, markdown colouring
+redColor = "#F87171"
+orangeColor = "#FB923C"
+yellowColor = "#FACC15"
+greenColor = "#34D399"
+blueColor = "#60A5FA"
+violetColor = "#A78BFA"
+grayColor = "#8B94A3"
+
+chartCategoricalColors = ["#7C5CFF", "#34D399", "#60A5FA", "#FB923C", "#F87171", "#FACC15", "#8B94A3"]
+
+# ── Type ─────────────────────────────────────────────────────
+# Inter carries the interface; Space Grotesk gives headings a
+# geometric edge so titles read as deliberate, not default.
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "'Space Grotesk':https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+
+baseFontSize = 15
+baseFontWeight = 400
+codeFontSize = "0.86rem"
+headingFontSizes = ["30px", "22px", "17px", "15px", "13px", "12px"]
+headingFontWeights = [600, 600, 600, 600, 500, 500]
+linkUnderline = false
+
+# ── Shape ────────────────────────────────────────────────────
+baseRadius = "10px"
+buttonRadius = "8px"
+showWidgetBorder = true
+showSidebarBorder = true
+
+dataframeBorderColor = "#232A36"
+dataframeHeaderBackgroundColor = "#151A23"
+
+# ── Sidebar ──────────────────────────────────────────────────
+# Sits a shade below the canvas so the conversation stays the
+# brightest thing on screen.
+[theme.sidebar]
+backgroundColor = "#080A10"
+secondaryBackgroundColor = "#141922"
+codeBackgroundColor = "#0E1219"
+textColor = "#DDE1E7"
+borderColor = "#1D232E"
+primaryColor = "#7C5CFF"
+baseRadius = "8px"
+
+[server]
+maxUploadSize = 50
+
+[browser]
+gatherUsageStats = false

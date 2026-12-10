@@ -1,384 +1,357 @@
+"""The sidebar: identity, model choice, conversations, and input sources.
+
+Rewritten around native components. The previous version carried ~250 lines of
+glassmorphism CSS, most of it inert: rules like ``.chat-card-btn .stButton >
+button`` relied on ``st.markdown("<div class='chat-card-btn'>")`` wrapping the
+widgets that followed, which is not how Streamlit builds its DOM — each element
+gets its own container, so the wrapper closed before the button appeared.
+Colours now come from ``.streamlit/config.toml`` and the small stylesheet in
+``ui.py``.
+
+Two behavioural fixes worth noting. Per-chat export is gone: ``export_txt`` and
+friends read the *open* conversation, so the panel under chat X happily
+exported chat Y. Export now lives in one place and says which chat it acts on.
+And the PDF is built only when asked for, cached on the conversation's
+contents, instead of on every rerun that left the panel open.
+"""
+
+from __future__ import annotations
+
 import streamlit as st
+
+import ui
 from chat_manager import (
-    new_chat,
-    switch_chat,
-    rename_chat,
-    pin_chat,
     delete_chat,
-    search_chats
+    new_chat,
+    pin_chat,
+    rename_chat,
+    search_chats,
+    switch_chat,
 )
 
+PROVIDERS = ["Auto", "Gemini", "Groq", "OpenRouter"]
 
-def inject_glassmorphism_css():
-    st.markdown("""
-    <style>
-    /* =========================================================
-       OMNIX SIDEBAR GLASSMORPHISM DESIGN SYSTEM
-       ========================================================= */
-
-    section[data-testid="stSidebar"] {
-        background-color: #0B1120 !important;
-        background-image: 
-            radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.12) 0px, transparent 50%),
-            radial-gradient(at 100% 100%, rgba(99, 102, 241, 0.10) 0px, transparent 50%) !important;
-        border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
-    }
-
-    section[data-testid="stSidebar"] > div:first-child {
-        background: rgba(17, 24, 39, 0.60) !important;
-        backdrop-filter: blur(18px) saturate(180%) !important;
-        -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
-        padding: 1rem 0.85rem !important;
-    }
-
-    .omnix-glass-brand {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 10px 14px;
-        margin-bottom: 12px;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 16px;
-        backdrop-filter: blur(12px);
-    }
-
-    .omnix-logo-badge {
-        width: 36px;
-        height: 36px;
-        border-radius: 12px;
-        background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 18px;
-        box-shadow: 0 0 16px rgba(139, 92, 246, 0.45);
-    }
-
-    .omnix-brand-title {
-        font-size: 17px;
-        font-weight: 800;
-        letter-spacing: -0.3px;
-        color: #F8FAFC;
-        background: linear-gradient(135deg, #FFFFFF 30%, #C4B5FD 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        margin: 0;
-    }
-
-    .omnix-brand-subtitle {
-        font-size: 10.5px;
-        color: #94A3B8;
-        font-weight: 500;
-    }
-
-    .new-chat-btn-container .stButton > button {
-        background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%) !important;
-        color: #FFFFFF !important;
-        font-weight: 700 !important;
-        border-radius: 14px !important;
-        border: 1px solid rgba(255, 255, 255, 0.2) !important;
-        box-shadow: 0 6px 20px rgba(139, 92, 246, 0.35) !important;
-        padding: 0.6rem 1rem !important;
-        transition: all 0.25s ease-in-out !important;
-    }
-
-    .new-chat-btn-container .stButton > button:hover {
-        transform: translateY(-2px) scale(1.01) !important;
-        box-shadow: 0 8px 25px rgba(139, 92, 246, 0.5) !important;
-    }
-
-    .sidebar-section-title {
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.8px;
-        color: #94A3B8;
-        margin: 12px 0 6px 4px;
-    }
-
-    .sidebar-divider {
-        height: 1px;
-        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
-        margin: 10px 0;
-    }
-
-    div[data-baseweb="select"] > div {
-        background: rgba(30, 41, 59, 0.5) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 12px !important;
-        color: #F8FAFC !important;
-    }
-
-    section[data-testid="stSidebar"] input {
-        background: rgba(30, 41, 59, 0.5) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 12px !important;
-        color: #F8FAFC !important;
-    }
-
-    .chat-card-btn .stButton > button {
-        text-align: left !important;
-        background: rgba(255, 255, 255, 0.03) !important;
-        border: 1px solid rgba(255, 255, 255, 0.06) !important;
-        border-radius: 12px !important;
-        color: #CBD5E1 !important;
-        padding: 0.5rem 0.75rem !important;
-        font-size: 13px !important;
-        transition: all 0.2s ease-in-out !important;
-        width: 100% !important;
-    }
-
-    .chat-card-btn .stButton > button:hover {
-        background: rgba(139, 92, 246, 0.15) !important;
-        border-color: rgba(139, 92, 246, 0.4) !important;
-        color: #FFFFFF !important;
-        transform: translateX(2px) !important;
-    }
-
-    .active-chat-btn .stButton > button {
-        background: linear-gradient(135deg, rgba(139, 92, 246, 0.25) 0%, rgba(99, 102, 241, 0.2) 100%) !important;
-        border: 1px solid rgba(139, 92, 246, 0.5) !important;
-        color: #F8FAFC !important;
-        font-weight: 700 !important;
-        box-shadow: 0 4px 16px rgba(139, 92, 246, 0.25) !important;
-    }
-
-    .chat-menu-btn .stButton > button {
-        background: transparent !important;
-        border: none !important;
-        color: #94A3B8 !important;
-        padding: 0.4rem !important;
-    }
-
-    .glass-options-card {
-        background: rgba(30, 41, 59, 0.7) !important;
-        backdrop-filter: blur(16px) !important;
-        border: 1px solid rgba(139, 92, 246, 0.3) !important;
-        border-radius: 14px !important;
-        padding: 10px 12px !important;
-        margin: 8px 0 !important;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3) !important;
-    }
-
-    .glass-options-card .stButton > button {
-        background: rgba(255, 255, 255, 0.05) !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 10px !important;
-        color: #F8FAFC !important;
-        margin-bottom: 4px !important;
-    }
-
-    .omnix-badge {
-        font-size: 11px;
-        color: #8B5CF6;
-        background: rgba(139, 92, 246, 0.12);
-        padding: 4px 10px;
-        border-radius: 20px;
-        font-weight: 700;
-        border: 1px solid rgba(139, 92, 246, 0.35);
-        box-shadow: 0 0 10px rgba(139, 92, 246, 0.2);
-    }
-    </style>
-    """, unsafe_allow_html=True)
+UPLOAD_TYPES = [
+    "pdf", "png", "jpg", "jpeg", "py", "java", "js", "ts",
+    "c", "cpp", "h", "hpp", "html", "css", "sql", "json",
+    "txt", "md", "zip",
+]
 
 
-def show_sidebar(speech_to_text):
-    inject_glassmorphism_css()
+def inject_glassmorphism_css() -> None:
+    """Kept so older call sites don't break. Styling lives in ui.py now."""
 
-    # 1. Brand Header with Settings icon in top-right
-    col_brand, col_settings = st.sidebar.columns([5, 1])
-    with col_brand:
-        st.markdown("""
-        <div class="omnix-glass-brand">
-            <div class="omnix-logo-badge">🟣</div>
-            <div>
-                <div class="omnix-brand-title">Omnix</div>
-                <div class="omnix-brand-subtitle">Your Intelligent AI Workspace</div>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-    with col_settings:
-        st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
-        if st.button("⚙️", key="sidebar_settings_btn", help="Settings"):
-            st.session_state.show_settings = not st.session_state.get("show_settings", False)
-            st.rerun()
 
-    # 2. AI Model Selection
-    st.sidebar.markdown('<div class="sidebar-section-title">⚡ AI Model</div>', unsafe_allow_html=True)
-    provider = st.sidebar.selectbox(
-        "🤖 Select AI Model",
-        [
-            "Auto",
-            "Gemini",
-            "Groq",
-            "OpenRouter"
-        ],
-        label_visibility="collapsed"
-    )
+# ─────────────────────────────────────────────────────────────
+#  Export
+# ─────────────────────────────────────────────────────────────
 
-    st.sidebar.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
+@st.cache_data(show_spinner=False)
+def _pdf_bytes(_signature: tuple) -> bytes | None:
+    """Build the PDF once per conversation state.
 
-    # 3. Voice Input
-    st.sidebar.markdown('<div class="sidebar-section-title">🎙 Voice Input</div>', unsafe_allow_html=True)
-    if st.sidebar.button("🎤 Speak to Omnix", use_container_width=True):
-        with st.spinner("🎤 Listening..."):
-            voice_prompt = speech_to_text()
+    The signature is the conversation's contents, so the cache invalidates
+    when a message is added and stays warm across reruns. Returns None if
+    reportlab isn't installed.
+    """
+    from export_chat import export_pdf
 
-        st.toast(f"🎤 {voice_prompt}")
+    try:
+        return export_pdf()
+    except ImportError:
+        return None
 
-        if voice_prompt and voice_prompt.strip():
-            st.session_state.voice_prompt = voice_prompt.strip()
-            st.rerun()
 
-    st.sidebar.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
+def _export_panel() -> None:
+    from chat_manager import get_current_chat, get_messages
 
-    # 4. Universal Attachment
-    st.sidebar.markdown('<div class="sidebar-section-title">📎 Attachments</div>', unsafe_allow_html=True)
-    uploaded_file = st.sidebar.file_uploader(
-        "📎 Add photos & files",
-        type=[
-            "pdf", "png", "jpg", "jpeg", "py", "java", "js", "ts",
-            "c", "cpp", "h", "hpp", "html", "css", "sql", "json",
-            "txt", "md", "zip"
-        ],
-        label_visibility="collapsed"
-    )
+    chat = get_current_chat()
+    messages = get_messages()
+    stem = "".join(
+        ch if ch.isalnum() or ch in "-_" else "-"
+        for ch in (chat.get("title") or "conversation").lower()
+    ).strip("-") or "conversation"
 
-    st.sidebar.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
+    with st.popover(
+        "Export",
+        icon=":material/download:",
+        width="stretch",
+        disabled=not messages,
+    ):
+        st.caption(f"Exporting **{chat.get('title', 'this chat')}** — "
+                   f"{len(messages)} message{'s' if len(messages) != 1 else ''}.")
 
-    # 5. New Chat Button
-    st.sidebar.markdown('<div class="new-chat-btn-container">', unsafe_allow_html=True)
-    if st.sidebar.button("➕ New Chat", use_container_width=True):
-        new_chat()
-        st.rerun()
-    st.sidebar.markdown('</div>', unsafe_allow_html=True)
+        from export_chat import export_markdown, export_txt
 
-    st.sidebar.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
+        st.download_button(
+            "Plain text",
+            data=export_txt(),
+            file_name=f"{stem}.txt",
+            mime="text/plain",
+            icon=":material/description:",
+            width="stretch",
+            key="omnix-export-txt",
+        )
+        st.download_button(
+            "Markdown",
+            data=export_markdown(),
+            file_name=f"{stem}.md",
+            mime="text/markdown",
+            icon=":material/code:",
+            width="stretch",
+            key="omnix-export-md",
+        )
 
-    # 6. Chat Search & List
-    st.sidebar.markdown('<div class="sidebar-section-title">💬 Chats</div>', unsafe_allow_html=True)
-
-    search_query = st.sidebar.text_input(
-        "Search conversations...",
-        key="search_input",
-        placeholder="🔍 Search conversations...",
-        label_visibility="collapsed"
-    )
-
-    for chat_id in search_chats(search_query):
-        if chat_id not in st.session_state.chats:
-            continue
-
-        chat_data = st.session_state.chats[chat_id]
-        title = chat_data.get("title", "Untitled Chat")
-        if chat_data.get("pinned"):
-            title = f"📌 {title}"
-
-        is_active = (chat_id == st.session_state.get("current_chat"))
-        if is_active:
-            label = f"👉 {title}"
+        signature = tuple((m.get("role"), m.get("content")) for m in messages)
+        pdf = _pdf_bytes(signature)
+        if pdf is None:
+            st.caption("PDF export needs reportlab — `pip install reportlab`.")
         else:
-            label = f"💬 {title}"
+            st.download_button(
+                "PDF",
+                data=pdf,
+                file_name=f"{stem}.pdf",
+                mime="application/pdf",
+                icon=":material/picture_as_pdf:",
+                width="stretch",
+                key="omnix-export-pdf",
+            )
 
-        col1, col2 = st.sidebar.columns([5, 1])
 
-        with col1:
-            if is_active:
-                st.markdown('<div class="active-chat-btn">', unsafe_allow_html=True)
+# ─────────────────────────────────────────────────────────────
+#  Conversation list
+# ─────────────────────────────────────────────────────────────
 
-            if st.button(
-                label,
-                key=f"chat_{chat_id}",
-                use_container_width=True
-            ):
-                switch_chat(chat_id)
+def _chat_row(chat_id: str, chat: dict, is_open: bool) -> None:
+    title = chat.get("title") or "Untitled"
+    pinned = bool(chat.get("pinned"))
+
+    with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+        # The open conversation keeps its border; the rest stay borderless, so
+        # the list reads as one selected row rather than a wall of buttons.
+        if st.button(
+            title,
+            key=f"omnix-chat-{chat_id}",
+            width="stretch",
+            type="secondary" if is_open else "tertiary",
+            icon=":material/push_pin:" if pinned else None,
+            help=title,
+        ):
+            switch_chat(chat_id)
+            st.rerun()
+
+        with st.popover(
+            "",
+            icon=":material/more_horiz:",
+            help="Rename, pin, or delete",
+        ):
+            st.caption(title)
+
+            renamed = st.text_input(
+                "Rename",
+                value=title,
+                key=f"omnix-rename-{chat_id}",
+                label_visibility="collapsed",
+                placeholder="Rename this chat",
+            )
+            if st.button("Save name", key=f"omnix-save-{chat_id}",
+                         icon=":material/check:", width="stretch"):
+                rename_chat(chat_id, renamed)
                 st.rerun()
 
-            if is_active:
-                st.markdown('</div>', unsafe_allow_html=True)
-
-        with col2:
-            st.markdown('<div class="chat-menu-btn">', unsafe_allow_html=True)
             if st.button(
-                "⋮",
-                key=f"menu_{chat_id}"
+                "Unpin" if pinned else "Pin to top",
+                key=f"omnix-pin-{chat_id}",
+                icon=":material/push_pin:",
+                width="stretch",
             ):
-                st.session_state.menu_chat = chat_id
+                pin_chat(chat_id)
                 st.rerun()
-            st.markdown('</div>', unsafe_allow_html=True)
-        # Show sub-menus immediately below the matching chat item
-        if st.session_state.get("menu_chat") == chat_id:
 
-            if "rename_chat" in st.session_state and st.session_state.rename_chat == chat_id:
-                st.sidebar.markdown('<div class="glass-options-card">', unsafe_allow_html=True)
-                st.sidebar.markdown('<div class="sidebar-section-title">✏️ Rename Chat</div>', unsafe_allow_html=True)
-                new_title = st.sidebar.text_input(
-                    "Rename Chat",
-                    value=st.session_state.chats[chat_id].get("title", ""),
-                    key="rename_input_val"
+            if st.button("Delete", key=f"omnix-del-{chat_id}",
+                         icon=":material/delete:", width="stretch"):
+                st.session_state["_confirm_delete"] = chat_id
+                st.rerun()
+
+    # Confirmation sits outside the popover on purpose: a popover closes on
+    # rerun, which would hide the question the moment it was asked.
+    if st.session_state.get("_confirm_delete") == chat_id:
+        with st.container(border=True):
+            st.caption(f"Delete **{title}**? This can't be undone.")
+            with st.container(horizontal=True, gap="small"):
+                if st.button("Delete", key=f"omnix-del-yes-{chat_id}",
+                             type="primary", width="stretch"):
+                    st.session_state.pop("_confirm_delete", None)
+                    delete_chat(chat_id)
+                    st.rerun()
+                if st.button("Keep", key=f"omnix-del-no-{chat_id}",
+                             width="stretch"):
+                    st.session_state.pop("_confirm_delete", None)
+                    st.rerun()
+
+
+def _chat_list() -> None:
+    query = st.text_input(
+        "Search conversations",
+        key="omnix-search",
+        placeholder="Search conversations",
+        label_visibility="collapsed",
+    )
+
+    matches = search_chats(query)
+    if not matches:
+        st.caption("No conversation matches that.")
+        return
+
+    open_id = st.session_state.get("current_chat")
+    chats = st.session_state.get("chats", {})
+
+    with st.container(key="omnix-chatlist"):
+        for chat_id in matches:
+            chat = chats.get(chat_id)
+            if chat:
+                _chat_row(chat_id, chat, chat_id == open_id)
+
+
+# ─────────────────────────────────────────────────────────────
+#  Voice
+# ─────────────────────────────────────────────────────────────
+
+def _voice_button() -> None:
+    """Dictation, if the user wants it and the machine can do it.
+
+    ``speech_recognition`` and a working microphone are both optional, so the
+    import happens here rather than at module scope — a machine without either
+    still gets a working sidebar.
+    """
+    if not st.session_state.get("set_voice_in", True):
+        return
+
+    if not st.button("Speak", icon=":material/mic:", width="stretch",
+                     key="omnix-speak",
+                     help="Dictate a message instead of typing it"):
+        return
+
+    try:
+        from voice_chat import last_error, speech_to_text
+    except ImportError:
+        st.caption("Dictation needs `pip install SpeechRecognition`.")
+        return
+
+    with st.spinner("Listening…"):
+        heard = speech_to_text()
+
+    if heard and heard.strip():
+        st.session_state.voice_prompt = heard.strip()
+        st.rerun()
+    else:
+        # The old version toasted the raw return value, so a failed
+        # transcription showed the user the word "None".
+        st.warning(f"Didn't catch that. {last_error()}".strip())
+
+
+# ─────────────────────────────────────────────────────────────
+#  Entry point
+# ─────────────────────────────────────────────────────────────
+
+def show_sidebar():
+    """Draw the sidebar. Returns ``(provider, uploaded_file)``."""
+    # Seeding before the widget exists is the supported way to give a keyed
+    # widget its starting value; assigning after instantiation would raise.
+    st.session_state.setdefault(
+        "omnix-provider", st.session_state.get("set_def_model", "Auto")
+    )
+
+    with st.sidebar:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            with st.container(key="omnix-mark-brand"):
+                st.markdown(":material/auto_awesome:")
+            with st.container(gap=None):
+                st.html('<p class="omnix-head-title">Omnix</p>')
+                st.html('<p class="omnix-head-sub">Multimodal workspace</p>')
+            if st.button("", icon=":material/settings:", key="omnix-settings-toggle",
+                         type="tertiary", help="Settings"):
+                st.session_state.show_settings = not st.session_state.get(
+                    "show_settings", False
                 )
-                if st.sidebar.button("💾 Save", key=f"save_rename_{chat_id}"):
-                    rename_chat(chat_id, new_title)
-                    st.session_state.pop("rename_chat", None)
-                    st.session_state.pop("menu_chat", None)
-                    st.rerun()
-                st.sidebar.markdown('</div>', unsafe_allow_html=True)
+                st.rerun()
 
-            elif "export_chat" in st.session_state and st.session_state.export_chat == chat_id:
-                st.sidebar.markdown('<div class="glass-options-card">', unsafe_allow_html=True)
-                st.sidebar.markdown('<div class="sidebar-section-title">📤 Export Chat</div>', unsafe_allow_html=True)
-                from export_chat import export_txt, export_markdown, export_pdf
-                txt = export_txt()
-                st.sidebar.download_button("📝 Export TXT", data=txt, file_name="chat.txt", mime="text/plain", use_container_width=True, key=f"exp_txt_{chat_id}")
-                md = export_markdown()
-                st.sidebar.download_button("📘 Export Markdown", data=md, file_name="chat.md", mime="text/markdown", use_container_width=True, key=f"exp_md_{chat_id}")
-                pdf_file = export_pdf()
-                with open(pdf_file, "rb") as f:
-                    st.sidebar.download_button("📄 Export PDF", data=f, file_name="chat.pdf", mime="application/pdf", use_container_width=True, key=f"exp_pdf_{chat_id}")
-                if st.sidebar.button("⬅️ Back", key=f"back_exp_{chat_id}"):
-                    st.session_state.pop("export_chat", None)
-                    st.session_state.pop("menu_chat", None)
-                    st.rerun()
-                st.sidebar.markdown('</div>', unsafe_allow_html=True)
+        provider = st.selectbox(
+            "Model",
+            PROVIDERS,
+            key="omnix-provider",
+            label_visibility="collapsed",
+            help="Auto tries each provider in turn and uses the first that "
+                 "answers.",
+        )
 
-            elif "delete_chat" in st.session_state and st.session_state.delete_chat == chat_id:
-                st.sidebar.markdown('<div class="glass-options-card">', unsafe_allow_html=True)
-                st.sidebar.markdown('<div class="sidebar-section-title" style="color: #F87171;">⚠️ Delete Chat?</div>', unsafe_allow_html=True)
-                st.sidebar.write("This action cannot be undone.")
-                col_y, col_n = st.sidebar.columns(2)
-                with col_y:
-                    if st.button("✅ Yes", key=f"confirm_del_{chat_id}"):
-                        delete_chat(chat_id)
-                        st.session_state.pop("delete_chat", None)
-                        st.session_state.pop("menu_chat", None)
-                        st.rerun()
-                with col_n:
-                    if st.button("❌ No", key=f"cancel_del_{chat_id}"):
-                        st.session_state.pop("delete_chat", None)
-                        st.rerun()
-                st.sidebar.markdown('</div>', unsafe_allow_html=True)
+        if st.button("New chat", icon=":material/add:", type="primary",
+                     width="stretch", key="omnix-new-chat"):
+            new_chat()
+            st.rerun()
 
-            else:
-                st.sidebar.markdown('<div class="glass-options-card">', unsafe_allow_html=True)
-                st.sidebar.markdown('<div class="sidebar-section-title">⚙️ Chat Options</div>', unsafe_allow_html=True)
-                if st.sidebar.button("✏️ Rename", key=f"ren_{chat_id}"):
-                    st.session_state.rename_chat = chat_id
-                    st.rerun()
-                pin_label = "📍 Unpin" if st.session_state.chats[chat_id].get("pinned") else "📌 Pin"
-                if st.sidebar.button(pin_label, key=f"pin_{chat_id}"):
-                    pin_chat(chat_id)
-                    st.session_state.pop("menu_chat", None)
-                    st.rerun()
-                if st.sidebar.button("📤 Export", key=f"exp_{chat_id}"):
-                    st.session_state.export_chat = chat_id
-                    st.rerun()
-                if st.sidebar.button("🗑️ Delete", key=f"del_{chat_id}"):
-                    st.session_state.delete_chat = chat_id
-                    st.rerun()
-                st.sidebar.markdown('</div>', unsafe_allow_html=True)
+        ui.eyebrow("Conversations")
+        _chat_list()
 
-    st.sidebar.markdown('<div class="sidebar-divider"></div>', unsafe_allow_html=True)
-    st.sidebar.markdown('<div class="omnix-badge" style="text-align: center; margin-top: 6px;">Omnix v1.0</div>', unsafe_allow_html=True)
+        ui.eyebrow("Attach")
+        uploaded_file = st.file_uploader(
+            "Attach a file",
+            type=UPLOAD_TYPES,
+            label_visibility="collapsed",
+            help="A PDF, an image, a source file, or a zipped project.",
+        )
+
+        with st.container(horizontal=True, gap="small"):
+            _voice_button()
+            _export_panel()
+
+        _footer()
 
     return provider, uploaded_file
+
+
+def _footer() -> None:
+    ui.eyebrow("Session")
+
+    try:
+        from database import get_backend
+
+        backend, detail = get_backend()
+    except Exception:
+        backend, detail = "local", "Local file"
+
+    if backend == "realtime_database":
+        st.caption(":material/cloud_done: Synced to Firebase Realtime Database")
+    else:
+        st.caption(f":material/save: Saved on this device — {detail}")
+
+    try:
+        from auth import get_current_user, sign_out
+
+        user = get_current_user() or {}
+    except Exception:
+        user = {}
+
+    if user.get("email"):
+        st.caption(f":material/person: Signed in as {user['email']}")
+    elif user.get("id"):
+        st.caption(
+            f":material/person_outline: Guest session `{str(user['id'])[:8]}`",
+            help="Guest chats are kept in this deployment's local database. "
+                 "Sign in to sync them across browsers.",
+        )
+
+    if user and st.button(
+        "Sign out",
+        icon=":material/logout:",
+        width="stretch",
+        key="omnix-sign-out",
+        help="Sign out and clear this tab's chat state.",
+    ):
+        # State is cleared before the identity so the next run boots into the
+        # sign-in gate with no conversations left over from this account.
+        from chat_manager import reset_session_state
+
+        reset_session_state()
+        sign_out()
+        st.rerun()

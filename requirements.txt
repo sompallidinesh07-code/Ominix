@@ -1,39 +1,36 @@
-streamlit>=1.47.0
+# ── Core ────────────────────────────────────────────────────
+# st.space and horizontal containers require 1.51 or newer; the previous floor
+# (1.47) let a fresh install resolve to a version where the app raised
+# AttributeError on the first page load.
+streamlit>=1.51,<2
+python-dotenv
 
+# ── Storage ─────────────────────────────────────────────────
+# Optional. With the service-account block in secrets the app syncs to the
+# Firebase Realtime Database; without it, chats fall back to local SQLite.
+firebase-admin
+
+# ── Model providers ─────────────────────────────────────────
 google-generativeai
 groq
 openai
 
-langchain
-langchain-community
-langchain-google-genai
-langchain-huggingface
-
-faiss-cpu
-
-sentence-transformers
-transformers
-torch
-
+# ── PDF reading ─────────────────────────────────────────────
+# Text extraction only. Retrieval ships a built-in keyword index, so the
+# ~2 GB embedding stack is optional: see requirements-extras.txt.
 pypdf
+
+# ── Files ───────────────────────────────────────────────────
 Pillow
+reportlab          # chat export to PDF
 
-elevenlabs
-
-python-dotenv
-
-requests
-tiktoken
-
-numpy
-pandas
-
-pydantic
-
-beautifulsoup4
-
+# ── Web search ──────────────────────────────────────────────
 duckduckgo-search
+requests
 
-python-multipart
-
-SpeechRecognition
+# ── Voice (optional at runtime) ─────────────────────────────
+elevenlabs         # speech out
+SpeechRecognition  # speech in
+# Microphone capture also needs PyAudio, which ships as a wheel on
+# Windows/macOS but needs portaudio headers on Linux. Voice input is skipped
+# gracefully when it is absent:  pip install PyAudio

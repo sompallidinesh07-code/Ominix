@@ -1,362 +1,288 @@
+"""Settings.
+
+The previous version had five tabs of controls, of which one — response
+streaming — was actually read anywhere in the app. Theme, accent colour, font
+size, chat width, timestamps, avatars, markdown and syntax-highlighting toggles
+all saved to session state and were never consulted again.
+
+Rather than keep switches that do nothing, this page now carries only settings
+the app honours, and each one is wired to the code that reads it (noted per
+control below). Colour and typography moved to ``.streamlit/config.toml``, which
+is where Streamlit expects theming to live.
+
+The reset button also used to crash. It assigned ``st.session_state[key]`` for
+keys already bound to instantiated widgets, which raises StreamlitAPIException.
+It now runs as an ``on_click`` callback — callbacks execute before the script
+body, so the widgets for those keys don't exist yet and the write is legal.
+"""
+
+from __future__ import annotations
+
 import json
+
 import streamlit as st
-from memory_manager import get_memory, clear_memory, delete_memory_key
+
+import ui
 from chat_manager import delete_chat, get_chat_ids, new_chat
+from memory_manager import clear_memory, delete_memory_key, get_memory
 
+MODELS = ["Auto", "Gemini", "Groq", "OpenRouter"]
 
-# ─────────────────────────────────────────────
-#  Default settings values
-# ─────────────────────────────────────────────
+# Every key here is read somewhere in the app; the comment says where.
 SETTING_DEFAULTS = {
-    "set_user_name": "Omnix User",
-    "set_def_model": "Auto",
-    "set_temp": 0.7,
-    "set_max_tokens": 2048,
-    "set_streaming": True,
-    "set_theme": "Dark (Default)",
-    "set_accent": "Purple (#8B5CF6)",
-    "set_font_size": "Medium (Default)",
-    "set_chat_width": "Comfortable (Default)",
-    "set_autoscroll": True,
-    "set_timestamps": False,
-    "set_avatars": True,
-    "set_markdown": True,
-    "set_code_highlight": True,
-    "set_voice_in": True,
-    "set_voice_out": True,
-    "set_voice_speed": 1.0,
-    "set_preview_files": True,
-    "set_save_history": True,
+    "set_user_name": "",        # chat_ui.render_welcome_screen
+    "set_def_model": "Auto",    # sidebar.show_sidebar (seeds the picker)
+    "set_temp": 0.7,            # llm_manager.generate_response
+    "set_max_tokens": 2048,     # llm_manager.generate_response
+    "set_streaming": True,      # streaming.stream_response
+    "set_voice_in": True,       # sidebar._voice_button
+    "set_voice_out": True,      # app.py (speaks the reply back)
+    "set_preview_files": True,  # app.py (attachment bar)
 }
 
 
-def inject_settings_css():
-    st.markdown("""
-    <style>
-    .settings-header-container {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 0 16px 0;
-        margin-bottom: 16px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .settings-title-group {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-    }
-    .settings-icon-badge {
-        width: 46px;
-        height: 46px;
-        border-radius: 14px;
-        background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 24px;
-        box-shadow: 0 0 22px rgba(139, 92, 246, 0.45);
-    }
-    .settings-main-title {
-        font-size: 26px;
-        font-weight: 800;
-        color: #F8FAFC;
-        margin: 0;
-        letter-spacing: -0.5px;
-        background: linear-gradient(135deg, #FFFFFF 40%, #C4B5FD 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-    .settings-subtitle {
-        font-size: 13px;
-        color: #94A3B8;
-        margin-top: 2px;
-    }
-    .settings-card {
-        background: rgba(17, 24, 39, 0.55);
-        backdrop-filter: blur(16px) saturate(180%);
-        -webkit-backdrop-filter: blur(16px) saturate(180%);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 18px;
-        padding: 20px 24px;
-        margin-bottom: 20px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-        transition: all 0.25s ease-in-out;
-    }
-    .settings-card:hover {
-        border-color: rgba(139, 92, 246, 0.3);
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-    }
-    .settings-section-title {
-        font-size: 16px;
-        font-weight: 700;
-        color: #F8FAFC;
-        margin-bottom: 16px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-        padding-bottom: 10px;
-    }
-    .profile-avatar {
-        width: 52px;
-        height: 52px;
-        border-radius: 50%;
-        background: linear-gradient(135deg, #8B5CF6, #6366F1);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 26px;
-        box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
-        border: 2px solid rgba(255, 255, 255, 0.2);
-    }
-    .settings-footer {
-        text-align: center;
-        padding: 20px 0;
-        color: #94A3B8;
-        font-size: 12px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        margin-top: 30px;
-    }
-    </style>
-    """, unsafe_allow_html=True)
+def seed_settings() -> None:
+    """Put defaults in session state without touching instantiated widgets.
+
+    Safe to call from anywhere: ``setdefault`` never overwrites a value the
+    user has already set, and seeding before a widget is created is the
+    supported way to give a keyed widget its initial value.
+    """
+    for key, value in SETTING_DEFAULTS.items():
+        st.session_state.setdefault(key, value)
 
 
-def show_settings_page():
-    inject_settings_css()
+def setting(key):
+    """Read a setting, falling back to its default."""
+    return st.session_state.get(key, SETTING_DEFAULTS.get(key))
 
-    # Header
-    col_title, col_back = st.columns([5, 1])
-    with col_title:
-        st.markdown("""
-        <div class="settings-header-container">
-            <div class="settings-title-group">
-                <div class="settings-icon-badge">⚙️</div>
-                <div>
-                    <div class="settings-main-title">Settings &amp; Preferences</div>
-                    <div class="settings-subtitle">Customize your Omnix AI Workspace</div>
-                </div>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-    with col_back:
-        st.markdown("<div style='margin-top: 18px;'></div>", unsafe_allow_html=True)
-        if st.button("⬅️ Back to Chat", key="back_to_chat", use_container_width=True):
-            st.session_state.show_settings = False
+
+def _reset_settings() -> None:
+    """Restore defaults. Runs as a button callback, before widgets exist."""
+    for key, value in SETTING_DEFAULTS.items():
+        st.session_state[key] = value
+
+
+def inject_settings_css() -> None:
+    """Kept so older call sites don't break. Styling lives in ui.py now."""
+
+
+# ─────────────────────────────────────────────────────────────
+#  Page
+# ─────────────────────────────────────────────────────────────
+
+def show_settings_page() -> None:
+    seed_settings()
+
+    if st.button("Back to chat", icon=":material/arrow_back:", type="tertiary",
+                 key="omnix-settings-back"):
+        st.session_state.show_settings = False
+        st.rerun()
+
+    ui.page_header(
+        "settings",
+        "Settings",
+        "Only settings the app actually reads. Colours and fonts come from "
+        ".streamlit/config.toml.",
+    )
+
+    general, memory, voice, data = st.tabs(
+        ["General", "Memory", "Voice", "Your data"]
+    )
+
+    with general:
+        _general_tab()
+    with memory:
+        _memory_tab()
+    with voice:
+        _voice_tab()
+    with data:
+        _data_tab()
+
+
+def _general_tab() -> None:
+    ui.eyebrow("You")
+    with st.container(border=True):
+        st.text_input(
+            "Name",
+            key="set_user_name",
+            placeholder="Optional",
+            help="Used to greet you on the welcome screen. Nothing else.",
+        )
+
+    ui.eyebrow("Generation")
+    with st.container(border=True):
+        left, right = st.columns(2, gap="large")
+        with left:
+            st.selectbox(
+                "Default model",
+                MODELS,
+                key="set_def_model",
+                help="Which provider the sidebar picker starts on. Auto tries "
+                     "each in turn and uses the first that answers.",
+            )
+            st.slider(
+                "Temperature", 0.0, 1.0, step=0.05, key="set_temp",
+                help="Low is repetitive and literal, high is loose and "
+                     "inventive. 0.7 suits most questions.",
+            )
+        with right:
+            st.select_slider(
+                "Response limit",
+                options=[512, 1024, 2048, 4096, 8192],
+                key="set_max_tokens",
+                format_func=lambda n: f"{n:,} tokens",
+                help="A ceiling, not a target. Long answers cost more and "
+                     "take longer to arrive.",
+            )
+            st.toggle(
+                "Animate replies", key="set_streaming",
+                help="Reveal answers word by word. Turn off to have them "
+                     "appear at once.",
+            )
+
+        st.caption(
+            "Temperature and the response limit are sent to the provider with "
+            "every request."
+        )
+
+
+def _memory_tab() -> None:
+    memories = get_memory() or {}
+
+    ui.eyebrow("What Omnix remembers")
+
+    if not memories:
+        ui.empty_state(
+            "psychology",
+            "Nothing remembered yet",
+            "Facts you mention in passing — your name, the stack you work in, "
+            "how you like answers formatted — get saved here and added to "
+            "later prompts.",
+        )
+        return
+
+    st.caption(
+        f"{len(memories)} item{'s' if len(memories) != 1 else ''}, included as "
+        "context in every request."
+    )
+
+    for key, value in list(memories.items()):
+        with st.container(border=True, horizontal=True,
+                          vertical_alignment="center"):
+            with st.container(gap=None):
+                st.markdown(f"**{key}**")
+                st.caption(str(value))
+            if st.button("", icon=":material/delete:", type="tertiary",
+                         key=f"omnix-mem-del-{key}", help=f"Forget {key}"):
+                delete_memory_key(key)
+                st.toast(f"Forgot {key}", icon=":material/delete:")
+                st.rerun()
+
+    if st.button("Forget everything", icon=":material/delete_sweep:",
+                 key="omnix-mem-clear"):
+        count = len(memories)
+        clear_memory()
+        st.toast(f"Cleared {count} item{'s' if count != 1 else ''}",
+                 icon=":material/delete_sweep:")
+        st.rerun()
+
+
+def _voice_tab() -> None:
+    ui.eyebrow("Speech")
+    with st.container(border=True):
+        st.toggle(
+            "Dictation", key="set_voice_in",
+            help="Show the Speak button in the sidebar.",
+        )
+        st.toggle(
+            "Spoken replies", key="set_voice_out",
+            help="Read answers aloud when the question was dictated.",
+        )
+
+    st.caption(
+        "Dictation needs the SpeechRecognition package and a working "
+        "microphone; on Linux it also needs PyAudio. Spoken replies use "
+        "ElevenLabs and need ELEVENLABS_API_KEY. Both fail quietly if their "
+        "dependency is missing — nothing else breaks."
+    )
+
+
+def _data_tab() -> None:
+    chats = st.session_state.get("chats", {})
+
+    ui.eyebrow("Where your chats live")
+    try:
+        from database import get_backend
+
+        backend, detail = get_backend()
+    except Exception as exc:
+        backend, detail = "local", str(exc)
+
+    with st.container(border=True):
+        if backend == "realtime_database":
+            st.markdown("**Firebase Realtime Database** — synced to the cloud")
+            st.caption("Chats follow your session id to any browser.")
+        else:
+            st.markdown("**This device** — local file")
+            st.caption(detail)
+
+    ui.eyebrow("Take it with you")
+    payload = {
+        chat_id: {
+            "title": chat.get("title"),
+            "pinned": bool(chat.get("pinned")),
+            "messages": chat.get("messages", []),
+        }
+        for chat_id, chat in chats.items()
+    }
+    # Rendered unconditionally. Nesting a download button inside
+    # ``if st.button(...)`` — as this page did — means the download vanishes on
+    # the rerun the click triggers, so it can never actually be clicked.
+    st.download_button(
+        "Download all chats as JSON",
+        data=json.dumps(payload, indent=2, ensure_ascii=False),
+        file_name="omnix-chats.json",
+        mime="application/json",
+        icon=":material/download:",
+        key="omnix-export-all",
+    )
+    st.caption(
+        "Conversations opened this session include their messages; the rest "
+        "export as titles only. Open a chat to pull its history down first."
+    )
+
+    ui.eyebrow("Start over")
+    with st.container(border=True):
+        st.markdown("**Delete every conversation**")
+        st.caption("Removes them from storage as well. This can't be undone.")
+
+        if st.session_state.get("_confirm_wipe"):
+            with st.container(horizontal=True, gap="small"):
+                if st.button("Delete them all", type="primary",
+                             key="omnix-wipe-yes"):
+                    for chat_id in list(get_chat_ids()):
+                        delete_chat(chat_id)
+                    if not st.session_state.get("chats"):
+                        new_chat()
+                    st.session_state.pop("_confirm_wipe", None)
+                    st.toast("All conversations deleted",
+                             icon=":material/delete_sweep:")
+                    st.rerun()
+                if st.button("Cancel", key="omnix-wipe-no"):
+                    st.session_state.pop("_confirm_wipe", None)
+                    st.rerun()
+        elif st.button("Delete all conversations",
+                       icon=":material/delete_sweep:", key="omnix-wipe"):
+            st.session_state["_confirm_wipe"] = True
             st.rerun()
 
-    # Tabs
-    tab1, tab2, tab3, tab4, tab5 = st.tabs([
-        "👤 Profile & AI",
-        "🎨 Appearance & Chat",
-        "🧠 Memory & Voice",
-        "📎 Attachments",
-        "🔒 Privacy & Data",
-    ])
-
-    # ══ TAB 1: Profile & AI ══
-    with tab1:
-        st.markdown('<div class="settings-card">', unsafe_allow_html=True)
-        st.markdown('<div class="settings-section-title">👤 Profile</div>', unsafe_allow_html=True)
-        c1, c2 = st.columns([1, 5])
-        with c1:
-            st.markdown("<div class='profile-avatar'>👤</div>", unsafe_allow_html=True)
-        with c2:
-            username = st.text_input("Username", value=st.session_state.get("set_user_name", "Omnix User"), key="set_user_name")
-            st.text_input("Workspace Name", value="Omnix AI Workspace", key="set_ws_name", disabled=True)
-        st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
-        if st.button("💾 Save Profile", key="save_profile_btn"):
-            st.session_state["profile_username"] = username
-            st.toast(f"✅ Profile saved — welcome, {username}!", icon="✅")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        st.markdown('<div class="settings-card">', unsafe_allow_html=True)
-        st.markdown('<div class="settings-section-title">🤖 AI Settings</div>', unsafe_allow_html=True)
-        col_a, col_b = st.columns(2)
-        with col_a:
-            models = ["Auto", "Gemini", "Groq", "OpenRouter"]
-            cur_model = st.session_state.get("set_def_model", "Auto")
-            st.selectbox("Default Model", models, index=models.index(cur_model) if cur_model in models else 0, key="set_def_model")
-            st.slider("Temperature", 0.0, 1.0, value=float(st.session_state.get("set_temp", 0.7)), step=0.05, key="set_temp", help="Higher = more creative, Lower = more deterministic.")
-        with col_b:
-            st.slider("Max Response Length (tokens)", 256, 8192, value=int(st.session_state.get("set_max_tokens", 2048)), step=128, key="set_max_tokens")
-            st.toggle("Enable Response Streaming", value=bool(st.session_state.get("set_streaming", True)), key="set_streaming")
-        st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
-        if st.button("💾 Save AI Settings", key="save_ai_btn"):
-            st.toast("✅ AI settings saved!", icon="✅")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ══ TAB 2: Appearance & Chat ══
-    with tab2:
-        st.markdown('<div class="settings-card">', unsafe_allow_html=True)
-        st.markdown('<div class="settings-section-title">🎨 Appearance</div>', unsafe_allow_html=True)
-        c_app1, c_app2 = st.columns(2)
-        with c_app1:
-            st.selectbox("Theme", ["Dark (Default)", "Light (Coming Soon)"], index=0, key="set_theme", disabled=True)
-            accents = ["Purple (#8B5CF6)", "Blue (#3B82F6)", "Green (#10B981)"]
-            cur_accent = st.session_state.get("set_accent", "Purple (#8B5CF6)")
-            st.selectbox("Accent Color", accents, index=accents.index(cur_accent) if cur_accent in accents else 0, key="set_accent")
-        with c_app2:
-            fonts = ["Small", "Medium (Default)", "Large"]
-            cur_font = st.session_state.get("set_font_size", "Medium (Default)")
-            st.selectbox("Font Size", fonts, index=fonts.index(cur_font) if cur_font in fonts else 1, key="set_font_size")
-            widths = ["Compact", "Comfortable (Default)", "Wide"]
-            cur_width = st.session_state.get("set_chat_width", "Comfortable (Default)")
-            st.selectbox("Chat Width", widths, index=widths.index(cur_width) if cur_width in widths else 1, key="set_chat_width")
-        st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
-        if st.button("💾 Save Appearance", key="save_appearance_btn"):
-            st.toast("✅ Appearance settings saved!", icon="✅")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        st.markdown('<div class="settings-card">', unsafe_allow_html=True)
-        st.markdown('<div class="settings-section-title">💬 Chat Preferences</div>', unsafe_allow_html=True)
-        col_cp1, col_cp2 = st.columns(2)
-        with col_cp1:
-            st.toggle("Auto Scroll to Bottom", value=bool(st.session_state.get("set_autoscroll", True)), key="set_autoscroll")
-            st.toggle("Show Timestamps", value=bool(st.session_state.get("set_timestamps", False)), key="set_timestamps")
-            st.toggle("Display Avatars", value=bool(st.session_state.get("set_avatars", True)), key="set_avatars")
-        with col_cp2:
-            st.toggle("Enable Markdown Rendering", value=bool(st.session_state.get("set_markdown", True)), key="set_markdown")
-            st.toggle("Enable Syntax Highlighting", value=bool(st.session_state.get("set_code_highlight", True)), key="set_code_highlight")
-        st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
-        if st.button("💾 Save Chat Preferences", key="save_chat_prefs_btn"):
-            st.toast("✅ Chat preferences saved!", icon="✅")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ══ TAB 3: Memory & Voice ══
-    with tab3:
-        st.markdown('<div class="settings-card">', unsafe_allow_html=True)
-        st.markdown('<div class="settings-section-title">🧠 Memory System</div>', unsafe_allow_html=True)
-        mem = get_memory()
-        mem_count = len(mem)
-        m_col1, m_col2, m_col3 = st.columns([2, 1, 1])
-        with m_col1:
-            st.metric("Memory Status", "🟢 Active")
-            st.metric("Stored Items", str(mem_count))
-        with m_col2:
-            st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
-            if st.button("🛠️ Manage Memory", key="manage_mem_btn", use_container_width=True):
-                st.session_state["show_mem_dashboard"] = not st.session_state.get("show_mem_dashboard", False)
-        with m_col3:
-            st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
-            if st.button("🗑️ Clear All Memory", key="clear_all_mem_btn", use_container_width=True):
-                clear_memory()
-                st.session_state.pop("show_mem_dashboard", None)
-                st.toast(f"🗑️ Cleared {mem_count} memory item(s).", icon="🗑️")
-                st.rerun()
-
-        if st.session_state.get("show_mem_dashboard", False):
-            st.markdown("<hr style='border-color:rgba(255,255,255,0.06); margin: 16px 0;'>", unsafe_allow_html=True)
-            if mem_count == 0:
-                st.info("📭 No memory items stored yet.")
-            else:
-                st.markdown(f"**{mem_count} memory item(s)** — click 🗑️ to remove:")
-                keys_to_delete = []
-                for k, v in mem.items():
-                    r1, r2, r3 = st.columns([2, 4, 1])
-                    with r1:
-                        st.markdown(f"**{k}**")
-                    with r2:
-                        st.markdown(v)
-                    with r3:
-                        if st.button("🗑️", key=f"del_mem_{k}", use_container_width=True):
-                            keys_to_delete.append(k)
-                for k in keys_to_delete:
-                    delete_memory_key(k)
-                if keys_to_delete:
-                    st.toast(f"Removed: {', '.join(keys_to_delete)}", icon="🗑️")
-                    st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        st.markdown('<div class="settings-card">', unsafe_allow_html=True)
-        st.markdown('<div class="settings-section-title">🔊 Voice & Audio</div>', unsafe_allow_html=True)
-        v_col1, v_col2 = st.columns(2)
-        with v_col1:
-            st.toggle("Enable Voice Input (Microphone)", value=bool(st.session_state.get("set_voice_in", True)), key="set_voice_in")
-            st.toggle("Enable Voice Output (Speech)", value=bool(st.session_state.get("set_voice_out", True)), key="set_voice_out")
-        with v_col2:
-            st.slider("Speech Speed Multiplier", 0.5, 2.0, value=float(st.session_state.get("set_voice_speed", 1.0)), step=0.1, key="set_voice_speed")
-        st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
-        if st.button("💾 Save Voice Settings", key="save_voice_btn"):
-            st.toast("✅ Voice settings saved!", icon="✅")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ══ TAB 4: Attachments ══
-    with tab4:
-        st.markdown('<div class="settings-card">', unsafe_allow_html=True)
-        st.markdown('<div class="settings-section-title">📎 Attachments & File Handling</div>', unsafe_allow_html=True)
-        att_col1, att_col2 = st.columns(2)
-        with att_col1:
-            st.text_input("Maximum Upload Size", value="50 MB", disabled=True, key="set_max_upload", help="Configured at the server level.")
-            st.toggle("Preview Uploaded Files in Chat", value=bool(st.session_state.get("set_preview_files", True)), key="set_preview_files")
-        with att_col2:
-            st.text_area("Allowed File Types", value="PDF, PNG, JPG, JPEG, PY, JAVA, JS, TS, C, CPP, H, HPP, HTML, CSS, SQL, JSON, TXT, MD, ZIP", disabled=True, height=120, key="set_allowed_types")
-        st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
-        if st.button("💾 Save Attachment Settings", key="save_attach_btn"):
-            st.toast("✅ Attachment settings saved!", icon="✅")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # ══ TAB 5: Privacy & Data ══
-    with tab5:
-        st.markdown('<div class="settings-card">', unsafe_allow_html=True)
-        st.markdown('<div class="settings-section-title">🔒 Privacy & Data Control</div>', unsafe_allow_html=True)
-
-        st.toggle("Save Conversation History", value=bool(st.session_state.get("set_save_history", True)), key="set_save_history")
-        st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
-
-        # Four action buttons — all aligned in one row
-        p_col1, p_col2, p_col3, p_col4 = st.columns(4)
-
-        with p_col1:
-            if st.button("📤 Export All Data", key="export_all_data_btn", use_container_width=True):
-                chats = st.session_state.get("chats", {})
-                export_payload = json.dumps(chats, indent=2, ensure_ascii=False)
-                st.download_button(
-                    label="⬇️ Download JSON",
-                    data=export_payload,
-                    file_name="omnix_chats_export.json",
-                    mime="application/json",
-                    key="download_export_btn",
-                    use_container_width=True,
-                )
-
-        with p_col2:
-            if st.button("🧹 Clear Memory", key="clear_mem_btn", use_container_width=True):
-                count = len(get_memory())
-                clear_memory()
-                st.toast(f"🗑️ Cleared {count} memory item(s).", icon="🗑️")
-                st.rerun()
-
-        with p_col3:
-            if st.button("🗑️ Delete All Chats", key="delete_all_chats_btn", use_container_width=True):
-                chat_ids = get_chat_ids()
-                if len(chat_ids) <= 1:
-                    st.warning("⚠️ Only one chat exists. A new chat will be created first.")
-                    new_chat()
-                    chat_ids = get_chat_ids()
-                deleted = 0
-                for cid in list(chat_ids):
-                    try:
-                        delete_chat(cid)
-                        deleted += 1
-                    except Exception:
-                        pass
-                new_chat()
-                st.toast(f"✅ Deleted {deleted} chat(s). Started fresh.", icon="✅")
-                st.rerun()
-
-        with p_col4:
-            if st.button("🔄 Reset All Settings", key="reset_settings_btn", use_container_width=True):
-                for key, default_val in SETTING_DEFAULTS.items():
-                    st.session_state[key] = default_val
-                st.toast("✅ All settings reset to defaults.", icon="✅")
-                st.rerun()
-
-        st.markdown('</div>', unsafe_allow_html=True)
-
-    # Footer
-    st.markdown("""
-    <div class="settings-footer">
-        Powered by <strong>Omnix AI</strong> &bull; Version 1.0
-    </div>
-    """, unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown("**Reset settings**")
+        st.caption("Puts everything on this page back to its default.")
+        st.button(
+            "Reset to defaults",
+            icon=":material/restart_alt:",
+            key="omnix-reset",
+            on_click=_reset_settings,
+        )
