@@ -139,27 +139,57 @@ Two modes, chosen at runtime:
 
 ### Render (Docker)
 
-1. Push the prepared repository to GitHub and create a Render **Web Service**
-   from the repository using the Docker runtime and the root `Dockerfile`.
-2. The image listens on Render's injected `PORT`; set the service health-check
-   path to `/_stcore/health`.
-3. Add `GEMINI_API_KEY`, `GROQ_API_KEY`, and `OPENROUTER_API_KEY` in Render's
-   environment settings. The app uses whichever configured provider is
-   selected.
-4. For Firebase, create a Realtime Database and enable Email/Password under
-   Firebase Authentication. Add `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`,
-   `FIREBASE_DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID`, and
-   `FIREBASE_SERVICE_ACCOUNT_JSON` to Render's environment settings. The last
-   value is the full service-account JSON object; keep it private.
-5. Choose a Render plan with enough memory and disk for the 3.28 GB image and
-   semantic embeddings. If you attach a persistent disk at `/var/data`, set
-   `HF_HOME=/var/data/huggingface` to retain the model cache between deploys.
-   Chat history is stored in Firebase, not that disk.
+1. **Prepare Firebase.** In the [Firebase Console](https://console.firebase.google.com/),
+   create or select your project. Under **Authentication → Sign-in method**,
+   enable **Email/Password**. Under **Realtime Database**, create a database
+   in **locked mode** and note its database URL and region.
+2. **Get the Firebase web settings.** In **Project settings → General → Your
+   apps**, register a Web app if you do not already have one. Copy its
+   `apiKey`, `authDomain`, `projectId`, `appId`, `messagingSenderId`, and
+   `storageBucket`.
+3. **Get the Firebase server credential.** In **Project settings → Service
+   accounts → Firebase Admin SDK**, generate a private key. Keep the downloaded
+   JSON private; do not commit it or send it in chat.
+4. **Get provider keys.** Create keys from
+   [Google AI Studio](https://aistudio.google.com/app/apikey),
+   [Groq Console](https://console.groq.com/keys), and
+   [OpenRouter](https://openrouter.ai/settings/keys). Keep each key private.
+5. **Create the Render service.** In Render, choose **New → Web Service**,
+   connect this GitHub repository and the `main` branch, then select **Docker**
+   as the runtime and the root `Dockerfile`. Choose a region and a plan with
+   sufficient memory and disk; the image is about 3.28 GB.
+6. **Set Render environment variables.** In the service's **Environment**
+   settings, add:
 
-Never commit provider keys or the service-account JSON. If the Firebase
-service-account JSON is difficult to enter as an environment variable, the
-existing `.streamlit/secrets.toml` mount method remains available for Docker
-hosts that support secret files.
+   | Variable | Value |
+   |---|---|
+   | `GEMINI_API_KEY` | Google AI Studio key |
+   | `GROQ_API_KEY` | Groq key |
+   | `OPENROUTER_API_KEY` | OpenRouter key |
+   | `FIREBASE_API_KEY` | Firebase Web app `apiKey` |
+   | `FIREBASE_AUTH_DOMAIN` | Firebase Web app `authDomain` |
+   | `FIREBASE_DATABASE_URL` | Realtime Database URL |
+   | `FIREBASE_PROJECT_ID` | Firebase project ID |
+   | `FIREBASE_APP_ID` | Firebase Web app `appId` |
+   | `FIREBASE_MESSAGING_SENDER_ID` | Firebase Web app `messagingSenderId` |
+   | `FIREBASE_STORAGE_BUCKET` | Firebase Web app `storageBucket` |
+   | `FIREBASE_SERVICE_ACCOUNT_JSON` | Entire contents of the downloaded service-account JSON |
+
+   Mark provider keys and the service-account JSON as secret values. Never add
+   them to GitHub. Render provides `PORT` automatically; do not set it
+   manually. In **Advanced**, set the health-check path to
+   `/_stcore/health`.
+7. **Deploy and verify.** Save the settings and deploy. In the logs, check for
+   startup or Firebase configuration errors. Sign in, send a prompt with each
+   provider, ask a PDF question that needs semantic matching, and check that
+   the sidebar reports Firebase sync. Create a chat, redeploy, and confirm the
+   chat remains.
+
+**Optional model-cache disk:** Render persistent disks are available on paid
+web-service plans. Attach one at `/var/data` and set `HF_HOME` to
+`/var/data/huggingface` to avoid downloading the PDF model again after
+restarts. The cache disk is separate from chat history, which is stored in
+Firebase.
 
 ### Streamlit Community Cloud
 
