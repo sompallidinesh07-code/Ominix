@@ -17,10 +17,10 @@ from config import GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY
 
 logger = logging.getLogger(__name__)
 
-# Tried in order. Google retires model names on a schedule, so a single
-# hardcoded name goes stale and takes the provider down with it.
-GEMINI_MODELS = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]
-GROQ_MODEL = "llama-3.3-70b-versatile"
+# Google retires model names on a schedule, so keep this on a currently
+# documented model and share it with image analysis.
+GEMINI_MODELS = ["gemini-4-hydrogen"]
+GROQ_MODEL = "openai/gpt-oss-20b"
 OPENROUTER_MODEL = "meta-llama/llama-3.1-8b-instruct"
 
 DEFAULT_TEMPERATURE = 0.7

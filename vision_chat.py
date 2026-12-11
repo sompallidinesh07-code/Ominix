@@ -11,10 +11,9 @@ from __future__ import annotations
 import logging
 
 from config import GEMINI_API_KEY
+from llm_manager import GEMINI_MODELS
 
 logger = logging.getLogger(__name__)
-
-MODELS = ["gemini-2.0-flash", "gemini-1.5-flash"]
 
 DEFAULT_PROMPT = "Describe this image in detail."
 
@@ -50,7 +49,7 @@ def process_image(uploaded_image, image_prompt: str = "") -> str:
     prompt = (image_prompt or "").strip() or DEFAULT_PROMPT
 
     last_error: Exception | None = None
-    for name in MODELS:
+    for name in GEMINI_MODELS:
         try:
             model = genai.GenerativeModel(name)
             response = model.generate_content([prompt, image])
