@@ -1,16 +1,16 @@
-# 🟣 Omnix — Multi-Provider AI Workspace
+# 🟣 Omnix — AI Workspace
 
 **Live app:** https://ominix.streamlit.app/
 
 
-A Streamlit workspace for chatting with Gemini, Groq, and OpenRouter — with
+A Streamlit workspace for chatting with Gemini and Groq — with
 document Q&A, code and project review, image understanding, voice I/O, web
 search, and persistent memory.
 
 This file describes the app as it is now. The previous README described a
 different one: CSS cards that no longer exist, `PyMuPDF` and
-`langchain-google-genai` which the code never imported, Gemini 2.5 (the code
-targets 2.0/1.5), and a SQLite schema named for the project's earlier life.
+`langchain-google-genai` which the code never imported, a retired Gemini model,
+and a SQLite schema named for the project's earlier life.
 
 ---
 
@@ -18,7 +18,7 @@ targets 2.0/1.5), and a SQLite schema named for the project's earlier life.
 
 | Feature | Description |
 |---|---|
-| 💬 **Multi-provider chat** | Gemini, Groq, OpenRouter, or **Auto**, which tries each in turn and uses the first that answers |
+| 💬 **AI chat** | Gemini, Groq, or **Auto**, which tries each in turn and uses the first that answers |
 | 📄 **PDF chat** | Ask questions about an uploaded PDF; retrieval is built in, no model download required |
 | 💻 **Code workspace** | Read a source file, search inside it, and ask for explanation, review, or tests |
 | 📦 **Project workspace** | Upload a `.zip`, see measured structure and stats, and ask for a review |
@@ -96,14 +96,13 @@ Copy the template:
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml
 ```
 
-At minimum, set one of `GEMINI_API_KEY`, `GROQ_API_KEY`, or
-`OPENROUTER_API_KEY`. Everything else is optional:
+At minimum, set one of `GEMINI_API_KEY` or `GROQ_API_KEY`. Everything else is
+optional:
 
 | Key | Needed for |
 |---|---|
 | `GEMINI_API_KEY` | Gemini answers, image analysis |
 | `GROQ_API_KEY` | Groq answers |
-| `OPENROUTER_API_KEY` | OpenRouter answers |
 | `ELEVENLABS_API_KEY` | Spoken replies |
 | `FIREBASE_*` | Email/password sign-in (public web config) |
 | `[firebase]` service account | Syncing chats to the Realtime Database |
@@ -152,8 +151,7 @@ Two modes, chosen at runtime:
    JSON private; do not commit it or send it in chat.
 4. **Get provider keys.** Create keys from
    [Google AI Studio](https://aistudio.google.com/app/apikey),
-   [Groq Console](https://console.groq.com/keys), and
-   [OpenRouter](https://openrouter.ai/settings/keys). Keep each key private.
+   [Groq Console](https://console.groq.com/keys). Keep each key private.
 5. **Create the Render service.** In Render, choose **New → Web Service**,
    connect this GitHub repository and the `main` branch, then select **Docker**
    as the runtime and the root `Dockerfile`. Choose a region and a plan with
@@ -165,7 +163,6 @@ Two modes, chosen at runtime:
    |---|---|
    | `GEMINI_API_KEY` | Google AI Studio key |
    | `GROQ_API_KEY` | Groq key |
-   | `OPENROUTER_API_KEY` | OpenRouter key |
    | `FIREBASE_API_KEY` | Firebase Web app `apiKey` |
    | `FIREBASE_AUTH_DOMAIN` | Firebase Web app `authDomain` |
    | `FIREBASE_DATABASE_URL` | Realtime Database URL |

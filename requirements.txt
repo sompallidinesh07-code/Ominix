@@ -13,7 +13,6 @@ firebase-admin
 # ── Model providers ─────────────────────────────────────────
 google-generativeai
 groq
-openai
 
 # ── PDF reading ─────────────────────────────────────────────
 # Text extraction only. Retrieval ships a built-in keyword index, so the

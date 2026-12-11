@@ -29,7 +29,7 @@ from chat_manager import (
     switch_chat,
 )
 
-PROVIDERS = ["Auto", "Gemini", "Groq", "OpenRouter"]
+PROVIDERS = ["Auto", "Gemini", "Groq"]
 
 UPLOAD_TYPES = [
     "pdf", "png", "jpg", "jpeg", "py", "java", "js", "ts",

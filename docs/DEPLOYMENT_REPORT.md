@@ -10,18 +10,19 @@ dependency lists, and offline regression tests.
 | Area | Status from this checkout |
 |---|---|
 | Streamlit startup | Passed an `AppTest` smoke run with no app exceptions and one chat input |
-| Regression tests | 32 tests passed with `python -m unittest discover -s tests -v` |
+| Regression tests | 33 tests passed with `python -m unittest discover -s tests -v` |
 | Python syntax | `python -m compileall` completed successfully |
 | Local storage | SQLite fallback starts, but local database files are not deployment data |
-| Firebase persistence | Service-account JSON can now be supplied through `FIREBASE_SERVICE_ACCOUNT_JSON`; live Firebase access is not yet verified |
+| Firebase persistence | Firebase sync was confirmed on Render and guest chat data survived a browser refresh; persistence through a redeploy is not yet verified |
 | Semantic PDF retrieval | Verified in the Docker image: semantic backend loaded and returned a relevant result |
-| AI providers / web search / voice | Not live-tested; they need configured keys and/or external services |
+| AI providers / web search / voice | Gemini and Groq returned live responses on Render; web search and voice have not been live-tested |
 | Docker image | Built successfully with CPU-only PyTorch; image size is about 3.28 GB; container health endpoint returned 200 |
 
-The app's documented features include multi-provider chat, PDF/code/project/
+The app's documented features include Gemini/Groq chat, PDF/code/project/
 image/web workspaces, chat history and export, optional voice, memory, and
 guest or Firebase sign-in. A successful startup does not prove that external
-provider integrations work; check them after configuring deployment secrets.
+provider integrations work; check them independently after configuring
+deployment secrets.
 
 ## Keep in the GitHub repository
 
@@ -74,8 +75,8 @@ The Docker build excludes the JavaScript manifests and modules.
 
 1. Push the app source and `requirements.txt` to GitHub.
 2. Create a Streamlit app pointing to `app.py`.
-3. Configure at least one of `GEMINI_API_KEY`, `GROQ_API_KEY`, or
-   `OPENROUTER_API_KEY` in the app's Secrets settings.
+3. Configure at least one of `GEMINI_API_KEY` or `GROQ_API_KEY` in the
+   deployment's environment settings.
 4. Add Firebase web settings and the `[firebase]` service-account block only
    if Firebase authentication/sync is intended. Never commit real values.
 5. Deploy, then test sign-in/guest access, a provider-backed response, and any

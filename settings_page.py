@@ -26,7 +26,7 @@ import ui
 from chat_manager import delete_chat, get_chat_ids, new_chat
 from memory_manager import clear_memory, delete_memory_key, get_memory
 
-MODELS = ["Auto", "Gemini", "Groq", "OpenRouter"]
+MODELS = ["Auto", "Gemini", "Groq"]
 
 # Every key here is read somewhere in the app; the comment says where.
 SETTING_DEFAULTS = {

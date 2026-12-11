@@ -28,6 +28,7 @@ import attachment_manager
 import code_assistant
 import database
 import db_local
+import llm_manager
 import memory_extractor
 import pdf_chat
 import project_analyzer
@@ -62,6 +63,34 @@ class FirebaseServiceAccountTests(unittest.TestCase):
 
         with patch.object(database, "FIREBASE_SERVICE_ACCOUNT_JSON", "{not-json"):
             self.assertEqual(database._firebase_service_account(fake_streamlit), account)
+
+
+# ─────────────────────────────────────────────────────────────
+#  Provider fallback
+# ─────────────────────────────────────────────────────────────
+
+class ProviderFallbackTests(unittest.TestCase):
+    def test_auto_tries_only_gemini_and_groq(self):
+        attempted = []
+
+        def unavailable(name):
+            def call(*_args):
+                attempted.append(name)
+                raise llm_manager.ProviderUnavailable("offline")
+
+            return call
+
+        providers = {
+            "Gemini": unavailable("Gemini"),
+            "Groq": unavailable("Groq"),
+            "Unexpected": unavailable("Unexpected"),
+        }
+        with patch.dict(llm_manager.PROVIDERS, providers, clear=True):
+            result = llm_manager.generate_response("Auto", "test")
+
+        self.assertEqual(attempted, ["Gemini", "Groq"])
+        self.assertEqual(result["provider"], "None")
+        self.assertEqual(set(result["errors"]), {"Gemini", "Groq"})
 
 
 # ─────────────────────────────────────────────────────────────

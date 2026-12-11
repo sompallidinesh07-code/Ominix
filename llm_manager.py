@@ -1,9 +1,9 @@
-"""Model providers: Gemini, Groq, and OpenRouter, with fallback.
+"""Model providers: Gemini and Groq, with fallback.
 
 Every SDK is imported inside the function that calls it. At module scope — as
-before — a missing ``groq`` or ``openai`` package raised ImportError while
-``app.py`` was still importing, so the app died at startup over a provider the
-user may not even have keys for.
+before — a missing ``groq`` package raised ImportError while ``app.py`` was
+still importing, so the app died at startup over a provider the user may not
+even have a key for.
 
 Temperature and response length are now passed through to each SDK. They were
 settings the user could change that reached nothing.
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 
-from config import GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY
+from config import GEMINI_API_KEY, GROQ_API_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 # documented model and share it with image analysis.
 GEMINI_MODELS = ["gemini-4-hydrogen"]
 GROQ_MODEL = "openai/gpt-oss-20b"
-OPENROUTER_MODEL = "meta-llama/llama-3.1-8b-instruct"
 
 DEFAULT_TEMPERATURE = 0.7
 DEFAULT_MAX_TOKENS = 2048
@@ -89,42 +88,17 @@ def groq_response(prompt, temperature=None, max_tokens=None):
     return response.choices[0].message.content
 
 
-def openrouter_response(prompt, temperature=None, max_tokens=None):
-    if not OPENROUTER_API_KEY:
-        raise ProviderUnavailable("OPENROUTER_API_KEY is not set.")
-
-    try:
-        from openai import OpenAI
-    except ImportError as exc:
-        raise ProviderUnavailable("openai is not installed.") from exc
-
-    temperature, max_tokens = _clean(temperature, max_tokens)
-    client = OpenAI(
-        base_url="https://openrouter.ai/api/v1",
-        api_key=OPENROUTER_API_KEY,
-    )
-    response = client.chat.completions.create(
-        model=OPENROUTER_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=temperature,
-        max_tokens=max_tokens,
-    )
-    return response.choices[0].message.content
-
-
 PROVIDERS = {
     "Gemini": gemini_response,
     "Groq": groq_response,
-    "OpenRouter": openrouter_response,
 }
 
 # Preference order per selection: the chosen provider first, then the others as
 # fallbacks, so a dead key degrades instead of failing.
 ORDER = {
-    "Auto": ["Gemini", "Groq", "OpenRouter"],
-    "Gemini": ["Gemini", "Groq", "OpenRouter"],
-    "Groq": ["Groq", "OpenRouter", "Gemini"],
-    "OpenRouter": ["OpenRouter", "Groq", "Gemini"],
+    "Auto": ["Gemini", "Groq"],
+    "Gemini": ["Gemini", "Groq"],
+    "Groq": ["Groq", "Gemini"],
 }
 
 

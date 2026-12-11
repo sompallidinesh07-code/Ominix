@@ -8,8 +8,7 @@ below are optional and apply only if you change hosting.
 - [x] Use Firebase Realtime Database for persistent chat history (selected;
   Firebase project setup and host secrets remain to do; local SQLite data can
   disappear when a container is replaced).
-- [x] Configure Gemini, Groq, and OpenRouter (selected; add their keys in
-  Render's secret environment settings).
+- [x] Use Gemini and Groq as the enabled AI providers.
 - [x] Use Firebase email/password sign-in (selected; enable it in Firebase).
 - [x] Skip voice features for this deployment.
 - [x] Enable semantic PDF retrieval for Docker/self-hosted deployment, which
@@ -28,7 +27,7 @@ below are optional and apply only if you change hosting.
   included with the intended GitHub push.
 - [x] Keep the Python application modules at the repository root; the current
   imports expect that layout.
-- [x] Run the regression tests (32 passed):
+- [x] Run the regression tests (33 passed):
 
   ```powershell
   python -m unittest discover -s tests -v
@@ -41,8 +40,8 @@ below are optional and apply only if you change hosting.
   remove the previous hard-coded Firebase project defaults.
 - [ ] Create/configure Firebase Realtime Database and enable Email/Password
   under Firebase Authentication.
-- [ ] Add `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, Firebase web
-  config, and `FIREBASE_SERVICE_ACCOUNT_JSON` in Render's environment settings.
+- [ ] Add `GEMINI_API_KEY`, `GROQ_API_KEY`, Firebase web config, and
+  `FIREBASE_SERVICE_ACCOUNT_JSON` in Render's environment settings.
   Do not put credential values in Git or chat.
 - [ ] Choose a Render plan with enough memory and disk for the 3.28 GB image
   and semantic model.
@@ -57,8 +56,7 @@ below are optional and apply only if you change hosting.
 ## 4. Verify the live app
 
 - [ ] Open the deployed app and verify guest access or Firebase sign-in.
-- [ ] Send a prompt and confirm each selected provider (Gemini, Groq, and
-  OpenRouter) returns an answer.
+- [x] Send prompts and confirm Gemini and Groq return answers.
 - [ ] Test each workspace you plan to use: PDF, code, project, vision, and web.
 - [ ] Test chat history, export, and sign-out.
 - [ ] Create a chat, recreate the
@@ -90,11 +88,12 @@ memory.
 
 ## Already verified in this checkout
 
-- [x] 32 offline regression tests passed.
+- [x] 33 offline regression tests passed.
 - [x] Python compilation completed successfully.
 - [x] Streamlit startup smoke test completed with no app exceptions.
 - [x] Docker image built successfully with CPU-only PyTorch (~3.28 GB).
 - [x] Container health endpoint returned 200; semantic retrieval returned a
   relevant search result.
-- [ ] Live provider requests and Firebase account/database connectivity still
-  need verification after Render secrets are configured.
+- [x] Gemini and Groq returned live responses on Render; Firebase sync was
+  confirmed and guest chat data survived a browser refresh.
+- [ ] Confirm Firebase chat history persists across a Render redeploy.
