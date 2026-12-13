@@ -34,6 +34,34 @@ from features import pdf_chat
 from features import project_analyzer
 from core import request_manager
 from core import router
+from auth import auth
+
+
+# ─────────────────────────────────────────────────────────────
+#  Firebase authentication
+# ─────────────────────────────────────────────────────────────
+
+class FirebaseAuthenticationTests(unittest.TestCase):
+    def test_password_validation_requires_length_and_special_character(self):
+        self.assertFalse(auth._valid_password("password"))
+        self.assertFalse(auth._valid_password("Abc123"))
+        self.assertTrue(auth._valid_password("Abc123!!"))
+
+    def test_password_reset_error_uses_friendly_message(self):
+        fake_response = type(
+            "FakeResponse",
+            (),
+            {
+                "ok": False,
+                "json": lambda self: {
+                    "error": {"message": "EMAIL_NOT_FOUND"}
+                },
+            },
+        )()
+        self.assertEqual(
+            auth._firebase_error(fake_response),
+            "No account was found for this email.",
+        )
 
 
 # ─────────────────────────────────────────────────────────────

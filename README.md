@@ -27,7 +27,7 @@ and a SQLite schema named for the project's earlier life.
 | 🧠 **Memory** | Facts you mention are extracted, stored, and added to later prompts |
 | 🗂️ **Chat history** | Pin, rename, search, and delete conversations; export as text, Markdown, or PDF |
 | 🎙️ **Voice** | Dictation via SpeechRecognition, spoken replies via ElevenLabs (both optional) |
-| 🔐 **Sign-in** | Firebase email/password, or continue as a guest |
+| 🔐 **Sign-in** | Firebase email/password, Google sign-in, password reset, or continue as a guest |
 
 ---
 
@@ -112,10 +112,19 @@ optional:
 | `GEMINI_API_KEY` | Gemini answers, image analysis |
 | `GROQ_API_KEY` | Groq answers |
 | `ELEVENLABS_API_KEY` | Spoken replies |
-| `FIREBASE_*` | Email/password sign-in (public web config) |
+| `FIREBASE_*` | Email/password, Google, and password-reset sign-in (public web config) |
 | `[firebase]` service account | Syncing chats to the Realtime Database |
 
 Never commit `.streamlit/secrets.toml` or `.env`; both are in `.gitignore`.
+
+For Firebase authentication:
+
+1. In Firebase Console, enable **Email/Password** and **Google** under
+   Authentication > Sign-in method.
+2. Add the deployed host domain (for example, `ominix-it08.onrender.com`) under
+   Authentication > Settings > Authorized domains.
+3. Configure `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`,
+   and `FIREBASE_APP_ID` in the deployment environment.
 
 ### Storage
 
