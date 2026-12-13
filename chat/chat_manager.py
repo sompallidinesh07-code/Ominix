@@ -22,7 +22,7 @@ import uuid
 
 import streamlit as st
 
-from database import (
+from storage.database import (
     delete_chat as sb_delete_chat,
     load_chat,
     load_messages,

@@ -20,7 +20,7 @@ import uuid
 import requests
 import streamlit as st
 
-from config import FIREBASE_CONFIG
+from core.config import FIREBASE_CONFIG
 
 GUEST_KEY = "guest_mode"
 USER_KEY = "firebase_user"
@@ -53,6 +53,29 @@ def _valid_password(password: str) -> bool:
 
 @st.dialog("Welcome to Omnix")
 def _login_dialog() -> None:
+    st.html(
+        """
+        <style>
+        [data-testid="stDialog"] {
+            border: 1px solid #27272A;
+            background: linear-gradient(145deg, #18181D, #09090B) !important;
+            box-shadow: 0 24px 80px rgba(0,0,0,.55);
+        }
+        [data-testid="stDialog"] [data-testid="stDialogHeader"] {
+            border-bottom: 1px solid #27272A;
+        }
+        </style>
+        """
+    )
+    st.html(
+        '<div style="margin:.15rem 0 1rem">'
+        '<div style="font-size:34px;line-height:1;font-weight:700;color:#FAFAFA;">'
+        '<span style="color:#DC2626;">●</span> OMNIX'
+        '</div>'
+        '<div style="margin-top:.55rem;color:#A1A1AA;font-size:14px;">'
+        'A focused workspace for chat and multimodal AI.'
+        '</div></div>'
+    )
     st.caption("Sign in to keep your chats synced, or continue as a guest.")
 
     if not FIREBASE_CONFIG.get("apiKey"):
@@ -63,12 +86,13 @@ def _login_dialog() -> None:
         )
 
     create_account = st.toggle("Create a new account", value=False)
+    show_password = st.toggle("Show password", value=False)
 
     with st.form("firebase_login"):
         email = st.text_input("Email", placeholder="you@example.com")
         password = st.text_input(
             "Password",
-            type="password",
+            type="default" if show_password else "password",
             placeholder="8+ characters and a special character",
         )
         submitted = st.form_submit_button(
@@ -78,7 +102,8 @@ def _login_dialog() -> None:
         )
 
     if submitted:
-        _submit_credentials(email, password, create_account)
+        with st.spinner("Creating account…" if create_account else "Signing in…"):
+            _submit_credentials(email, password, create_account)
 
     st.divider()
     if st.button(

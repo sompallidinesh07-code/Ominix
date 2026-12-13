@@ -17,7 +17,7 @@ import time
 
 import streamlit as st
 
-from chat_ui import message_actions
+from ui.chat_ui import message_actions
 
 # Past this length the animation only delays the answer.
 ANIMATION_CHAR_LIMIT = 4000
@@ -46,7 +46,7 @@ def stream_response(answer: str, index: int | str = "live") -> str:
 
     # Imported here rather than at module scope: settings_page pulls in the
     # chat layer, and this module is imported by the chat layer.
-    from settings_page import setting
+    from ui.settings_page import setting
 
     animate = (
         bool(setting("set_streaming"))

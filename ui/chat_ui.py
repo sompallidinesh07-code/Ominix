@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-import ui
+from ui import ui
 
 # Kept short on purpose. A wall of suggestions reads as noise; six give the
 # user a sense of range without asking them to choose from a menu.

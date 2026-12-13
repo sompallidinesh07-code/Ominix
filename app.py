@@ -19,28 +19,28 @@ Notable fixes from the previous version:
 
 import streamlit as st
 
-import ui
-from attachment_manager import process_uploaded_file
-from chat_manager import (
+from ui import ui
+from features.attachment_manager import process_uploaded_file
+from chat.chat_manager import (
     get_last_user_prompt,
     get_messages,
     initialize_chat,
     replace_last_assistant_message,
     save_message,
 )
-from chat_ui import render_attachment_bar, show_chat_history
-from conversation_manager import build_conversation
+from ui.chat_ui import render_attachment_bar, show_chat_history
+from chat.conversation_manager import build_conversation
 from auth import show_login_gate
-from llm_manager import generate_response
-from memory_extractor import extract_memory
-from memory_manager import get_memory, save_memory
-from pdf_chat import pdf_error, process_pdf
-from request_manager import build_query
-from router import detect_task
-from settings_page import seed_settings, setting, show_settings_page
-from sidebar import show_sidebar
-from streaming import stream_response
-from workspaces import (
+from core.llm_manager import generate_response
+from chat.memory_extractor import extract_memory
+from chat.memory_manager import get_memory, save_memory
+from features.pdf_chat import pdf_error, process_pdf
+from core.request_manager import build_query
+from core.router import detect_task
+from ui.settings_page import seed_settings, setting, show_settings_page
+from ui.sidebar import show_sidebar
+from core.streaming import stream_response
+from ui.workspaces import (
     render_code_workspace,
     render_pdf_workspace,
     render_project_workspace,
@@ -243,7 +243,7 @@ if prompt:
 
     if has_image:
         with st.spinner("Looking at the image…"):
-            from vision_chat import process_image
+            from features.vision_chat import process_image
 
             answer = process_image(uploaded_image, prompt)
     else:
@@ -307,7 +307,7 @@ if prompt:
 
     if spoken and setting("set_voice_out"):
         try:
-            from voice_chat import last_error, play_audio, text_to_speech
+            from features.voice_chat import last_error, play_audio, text_to_speech
 
             audio = text_to_speech(answer[:400])
             if audio:

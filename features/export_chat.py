@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime
 from html import escape
 
-from chat_manager import get_current_chat, get_messages
+from chat.chat_manager import get_current_chat, get_messages
 
 TITLE = "Omnix conversation"
 

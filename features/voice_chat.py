@@ -68,7 +68,7 @@ def speech_to_text() -> str | None:
 # ─────────────────────────────────────────────────────────────
 
 def get_elevenlabs_client():
-    from config import ELEVENLABS_API_KEY
+    from core.config import ELEVENLABS_API_KEY
 
     if not ELEVENLABS_API_KEY:
         _fail("ELEVENLABS_API_KEY is not set.")

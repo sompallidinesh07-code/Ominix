@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import logging
 
-from config import GEMINI_API_KEY
-from llm_manager import GEMINI_MODELS
+from core.config import GEMINI_API_KEY
+from core.llm_manager import GEMINI_MODELS
 
 logger = logging.getLogger(__name__)
 

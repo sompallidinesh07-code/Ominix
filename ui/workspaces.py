@@ -16,16 +16,16 @@ from __future__ import annotations
 
 import streamlit as st
 
-import ui
-from attachment_manager import read_code_file
-from pdf_chat import get_pdf_pages, get_pdf_text, pdf_error
-from project_analyzer import (
+from ui import ui
+from features.attachment_manager import read_code_file
+from features.pdf_chat import get_pdf_pages, get_pdf_text, pdf_error
+from features.project_analyzer import (
     build_project_tree,
     extract_project,
     read_project_files,
     summarize_project,
 )
-from web_search import search_error, search_results
+from features.web_search import search_error, search_results
 
 # label → (mode key, Material Symbol)
 WORKSPACES = {

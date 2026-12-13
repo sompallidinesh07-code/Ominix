@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 
-from config import GEMINI_API_KEY, GROQ_API_KEY
+from core.config import GEMINI_API_KEY, GROQ_API_KEY
 
 logger = logging.getLogger(__name__)
 

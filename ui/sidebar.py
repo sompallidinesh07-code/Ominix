@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import streamlit as st
 
-import ui
-from chat_manager import (
+from ui import ui
+from chat.chat_manager import (
     delete_chat,
     new_chat,
     pin_chat,
@@ -54,7 +54,7 @@ def _pdf_bytes(_signature: tuple) -> bytes | None:
     when a message is added and stays warm across reruns. Returns None if
     reportlab isn't installed.
     """
-    from export_chat import export_pdf
+    from features.export_chat import export_pdf
 
     try:
         return export_pdf()
@@ -63,7 +63,7 @@ def _pdf_bytes(_signature: tuple) -> bytes | None:
 
 
 def _export_panel() -> None:
-    from chat_manager import get_current_chat, get_messages
+    from chat.chat_manager import get_current_chat, get_messages
 
     chat = get_current_chat()
     messages = get_messages()
@@ -81,7 +81,7 @@ def _export_panel() -> None:
         st.caption(f"Exporting **{chat.get('title', 'this chat')}** — "
                    f"{len(messages)} message{'s' if len(messages) != 1 else ''}.")
 
-        from export_chat import export_markdown, export_txt
+        from features.export_chat import export_markdown, export_txt
 
         st.download_button(
             "Plain text",
@@ -233,7 +233,7 @@ def _voice_button() -> None:
         return
 
     try:
-        from voice_chat import last_error, speech_to_text
+        from features.voice_chat import last_error, speech_to_text
     except ImportError:
         st.caption("Dictation needs `pip install SpeechRecognition`.")
         return
@@ -314,7 +314,7 @@ def _footer() -> None:
     ui.eyebrow("Session")
 
     try:
-        from database import get_backend
+        from storage.database import get_backend
 
         backend, detail = get_backend()
     except Exception:
@@ -350,7 +350,7 @@ def _footer() -> None:
     ):
         # State is cleared before the identity so the next run boots into the
         # sign-in gate with no conversations left over from this account.
-        from chat_manager import reset_session_state
+        from chat.chat_manager import reset_session_state
 
         reset_session_state()
         sign_out()

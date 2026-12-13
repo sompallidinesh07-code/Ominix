@@ -21,19 +21,20 @@ import streamlit as st
 
 # ── Tokens ───────────────────────────────────────────────────
 # Mirrors config.toml. Referenced only by the rules below.
-BG = "#0B0E14"
-SURFACE = "#151A23"
-SURFACE_RAISED = "#171D28"
-BORDER = "#232A36"
-BORDER_SOFT = "#1E2530"
-TEXT = "#E4E7EB"
-MUTED = "#8B94A3"
-FAINT = "#6E7787"
-ACCENT = "#7C5CFF"
-ACCENT_SOFT = "#A78BFA"
+BG = "#09090B"
+SURFACE = "#18181D"
+SURFACE_RAISED = "#202027"
+BORDER = "#27272A"
+BORDER_SOFT = "#202024"
+TEXT = "#FAFAFA"
+MUTED = "#A1A1AA"
+FAINT = "#71717A"
+ACCENT = "#DC2626"
+ACCENT_HOVER = "#F87171"
+ACCENT_SOFT = "#FCA5A5"
 
 MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
-DISPLAY = "'Space Grotesk', 'Inter', sans-serif"
+DISPLAY = "'Outfit', 'Inter', sans-serif"
 
 
 def _stylesheet(narrow: bool) -> str:
@@ -44,10 +45,85 @@ def _stylesheet(narrow: bool) -> str:
 <style>
 /* ── Page rhythm ─────────────────────────────────────────── */
 .stMainBlockContainer{{
-    padding-top:2.1rem;
+    padding-top:1.6rem;
     padding-bottom:6.5rem;
 }}
 {measure}
+
+[data-testid="stSidebar"]{{
+    background:{ "#111114" };
+    border-right:1px solid {BORDER};
+}}
+[data-testid="stSidebar"] [data-testid="stSidebarContent"]{{
+    padding-top:1.1rem;
+}}
+[data-testid="stHeader"]{{
+    background:rgba(9,9,11,.92);
+    border-bottom:1px solid {BORDER_SOFT};
+    backdrop-filter:blur(12px);
+}}
+[data-testid="stAppViewContainer"]{{
+    background:
+        radial-gradient(circle at 82% -12%, rgba(220,38,38,.09), transparent 28rem),
+        {BG};
+}}
+
+/* ── Native controls ───────────────────────────────────────── */
+.stButton > button, .stDownloadButton > button, .stLinkButton > button{{
+    min-height:40px;
+    border-radius:8px !important;
+    font-weight:600 !important;
+    transition:background-color .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease;
+}}
+.stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"]{{
+    background:linear-gradient(135deg,{ACCENT},{ "#7F1D1D" }) !important;
+    border:1px solid {ACCENT} !important;
+    color:#fff !important;
+    box-shadow:0 8px 22px rgba(220,38,38,.16);
+}}
+.stButton > button[kind="primary"]:hover, .stDownloadButton > button[kind="primary"]:hover{{
+    background:linear-gradient(135deg,{ACCENT_HOVER},{ACCENT}) !important;
+    border-color:{ACCENT_HOVER} !important;
+    transform:translateY(-1px);
+}}
+.stButton > button[kind="secondary"], .stDownloadButton > button[kind="secondary"]{{
+    background:{SURFACE} !important;
+    border:1px solid {BORDER} !important;
+}}
+.stButton > button[kind="secondary"]:hover, .stButton > button[kind="tertiary"]:hover{{
+    border-color:{ACCENT} !important;
+    color:{TEXT} !important;
+}}
+.stTextInput input, .stTextArea textarea, .stSelectbox [data-baseweb="select"] > div{{
+    background:{SURFACE} !important;
+}}
+.stTextInput input:focus, .stTextArea textarea:focus{{
+    border-color:{ACCENT} !important;
+    box-shadow:0 0 0 1px {ACCENT} !important;
+}}
+.stTabs [data-baseweb="tab-list"]{{
+    border-bottom:1px solid {BORDER};
+    gap:.35rem;
+}}
+.stTabs [data-baseweb="tab"]{{
+    height:44px;
+    font-weight:600;
+}}
+.stTabs [aria-selected="true"]{{
+    border-bottom-color:{ACCENT} !important;
+}}
+[data-testid="stFileUploader"]{{
+    border:1px dashed {BORDER};
+    border-radius:10px;
+    background:{SURFACE};
+}}
+[data-testid="stFileUploader"]:hover{{
+    border-color:{ACCENT};
+}}
+[data-testid="stChatInput"] textarea{{
+    background:{SURFACE_RAISED} !important;
+    border:1px solid {BORDER} !important;
+}}
 
 /* Conversation messages are plain text rows, never chat bubbles. */
 [class*="st-key-omnix-user-message-"],
@@ -86,8 +162,9 @@ def _stylesheet(narrow: bool) -> str:
     margin-bottom:1.15rem;
 }}
 [class*="st-key-omnix-mark-"]{{
-    background:{SURFACE}; border:1px solid #2A3140;
-    border-radius:11px;
+    background:linear-gradient(135deg,rgba(220,38,38,.24),rgba(127,29,29,.12));
+    border:1px solid rgba(239,68,68,.34);
+    border-radius:10px;
     width:40px; min-width:40px; height:40px;
     display:flex; align-items:center; justify-content:center;
 }}
@@ -104,7 +181,7 @@ def _stylesheet(narrow: bool) -> str:
 /* ── Welcome hero ────────────────────────────────────────── */
 .omnix-hero-title{{
     font-family:{DISPLAY};
-    font-size:38px; font-weight:600; letter-spacing:-.03em;
+    font-size:36px; font-weight:600; letter-spacing:-.03em;
     color:{TEXT}; margin:.2rem 0 .35rem; line-height:1.05;
 }}
 .omnix-hero-sub{{
@@ -181,6 +258,33 @@ def _stylesheet(narrow: bool) -> str:
 .st-key-omnix-chatlist .stButton button p{{
     max-width:100%; margin:0;
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}}
+
+.st-key-omnix-chatlist .stButton button[kind="secondary"]{{
+    border-color:rgba(220,38,38,.42) !important;
+    background:rgba(220,38,38,.09) !important;
+}}
+.st-key-omnix-nav [aria-selected="true"]{{
+    background:rgba(220,38,38,.16) !important;
+    color:{TEXT} !important;
+}}
+
+@media (max-width:768px){{
+    .stMainBlockContainer{{
+        padding-left:1rem;
+        padding-right:1rem;
+        padding-top:1rem;
+    }}
+    [data-testid="stSidebar"]{{
+        max-width:86vw;
+    }}
+    [class*="st-key-omnix-user-message-"],
+    [class*="st-key-omnix-assistant-message-"]{{
+        max-width:100%;
+    }}
+    .omnix-hero-title{{
+        font-size:30px;
+    }}
 }}
 
 /* The element holding this stylesheet has no visual content — collapse it so

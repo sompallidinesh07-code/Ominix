@@ -22,9 +22,9 @@ import json
 
 import streamlit as st
 
-import ui
-from chat_manager import delete_chat, get_chat_ids, new_chat
-from memory_manager import clear_memory, delete_memory_key, get_memory
+from ui import ui
+from chat.chat_manager import delete_chat, get_chat_ids, new_chat
+from chat.memory_manager import clear_memory, delete_memory_key, get_memory
 
 MODELS = ["Auto", "Gemini", "Groq"]
 
@@ -213,7 +213,7 @@ def _data_tab() -> None:
 
     ui.eyebrow("Where your chats live")
     try:
-        from database import get_backend
+        from storage.database import get_backend
 
         backend, detail = get_backend()
     except Exception as exc:

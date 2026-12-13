@@ -35,36 +35,44 @@ and a SQLite schema named for the project's earlier life.
 
 ```
 app.py                    # Request pipeline and page composition
-config.py                 # Keys and config from st.secrets, then .env
-llm_manager.py            # Provider wrappers + fallback + error reporting
-router.py                 # Word-boundary intent detection (chat / pdf / web)
-request_manager.py        # Prompt assembly per attachment type
-streaming.py              # Animated (or instant) answer rendering
 
-ui.py                     # Stylesheet hooks and shared components
-sidebar.py                # Model picker, chat list, uploads, session
-chat_ui.py                # Message rendering and welcome screen
-workspaces.py             # PDF, Code, Project, Vision, Web panels
-settings_page.py          # Settings (only settings the app reads)
+core/                     # Config, provider, routing, and request helpers
+  config.py               # Keys and config from st.secrets, then .env
+  llm_manager.py          # Provider wrappers + fallback + error reporting
+  router.py               # Word-boundary intent detection (chat / pdf / web)
+  request_manager.py      # Prompt assembly per attachment type
+  streaming.py            # Animated (or instant) answer rendering
+  error_handler.py        # safe_execute helper
+
+ui/                       # Streamlit presentation components
+  ui.py                   # Stylesheet hooks and shared components
+  sidebar.py              # Model picker, chat list, uploads, session
+  chat_ui.py              # Message rendering and welcome screen
+  workspaces.py           # PDF, Code, Project, Vision, Web panels
+  settings_page.py        # Settings (only settings the app reads)
+
+chat/                     # Chat sessions, history, and memory
+  chat_manager.py         # Session view of conversations
+  conversation_manager.py # History -> prompt text
+  memory_extractor.py     # Rule-based fact extraction
+  memory_manager.py       # Memory facade
+
+storage/                  # Persistent storage backends
+  database.py             # Storage facade with automatic local fallback
+  db_local.py             # SQLite: chats, messages, memories
+
+features/                 # Attachment and domain-specific integrations
+  pdf_chat.py             # PDF extraction + lexical/semantic index
+  project_analyzer.py     # Safe zip extraction, tree, stats, prompt budget
+  attachment_manager.py   # File classification and text reads
+  code_assistant.py       # Code-task detection and prompt templates
+  web_search.py           # Cached DuckDuckGo search
+  export_chat.py          # txt / Markdown / PDF export
+  vision_chat.py          # Gemini vision
+  voice_chat.py           # Transcription and TTS
+  image_chat.py           # Pillow image helpers
 
 auth/                     # Firebase sign-in + guest mode
-login.py                  # Compatibility shim over auth/
-database.py               # Storage facade with automatic local fallback
-db_local.py               # SQLite: chats, messages, memories
-chat_manager.py           # Session view of conversations
-conversation_manager.py   # History -> prompt text
-memory_extractor.py       # Rule-based fact extraction
-memory_manager.py         # Memory facade
-
-pdf_chat.py               # PDF extraction + lexical (or optional semantic) index
-project_analyzer.py       # Safe zip extraction, tree, stats, prompt budget
-attachment_manager.py     # File classification and text reads
-code_assistant.py         # Code-task detection and prompt templates
-web_search.py             # Cached DuckDuckGo search
-export_chat.py            # txt / Markdown / PDF export
-vision_chat.py            # Gemini vision
-voice_chat.py             # Transcription and TTS
-error_handler.py          # safe_execute helper
 ```
 
 ---

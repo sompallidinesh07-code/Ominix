@@ -16,15 +16,15 @@ from __future__ import annotations
 
 import streamlit as st
 
-from attachment_manager import read_code_file
-from code_assistant import build_code_prompt, detect_code_task
-from project_analyzer import (
+from features.attachment_manager import read_code_file
+from features.code_assistant import build_code_prompt, detect_code_task
+from features.project_analyzer import (
     build_project_review_prompt,
     build_project_tree,
     extract_project,
     read_project_files,
 )
-from web_search import build_web_query
+from features.web_search import build_web_query
 
 REVIEW_KEYWORDS = (
     "review", "bug", "bugs", "improve", "security", "quality", "score",

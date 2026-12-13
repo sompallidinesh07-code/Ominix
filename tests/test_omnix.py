@@ -24,16 +24,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import attachment_manager
-import code_assistant
-import database
-import db_local
-import llm_manager
-import memory_extractor
-import pdf_chat
-import project_analyzer
-import request_manager
-import router
+from features import attachment_manager
+from features import code_assistant
+from storage import database
+from storage import db_local
+from core import llm_manager
+from chat import memory_extractor
+from features import pdf_chat
+from features import project_analyzer
+from core import request_manager
+from core import router
 
 
 # ─────────────────────────────────────────────────────────────
