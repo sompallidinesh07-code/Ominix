@@ -175,16 +175,29 @@ def _render_google_button() -> None:
                 return;
             }}
             if (!firebase.apps.length) firebase.initializeApp(config);
+            const auth = firebase.auth();
+
+            auth.getRedirectResult()
+                .then(async (result) => {{
+                    if (!result || !result.user) return;
+                    const token = await result.user.getIdToken();
+                    const url = new URL(window.top.location.href);
+                    url.searchParams.set("omnix_google_id_token", token);
+                    window.top.location.replace(url.toString());
+                }})
+                .catch((error) => {{
+                    if (error && error.code) {{
+                        alert(error.message || "Google sign-in failed.");
+                    }}
+                }});
+
             button.addEventListener("click", async () => {{
                 button.disabled = true;
                 try {{
+                    await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
                     const provider = new firebase.auth.GoogleAuthProvider();
                     provider.setCustomParameters({{ prompt: "select_account" }});
-                    const result = await firebase.auth().signInWithPopup(provider);
-                    const token = await result.user.getIdToken();
-                    const url = new URL(window.location.href);
-                    url.searchParams.set("omnix_google_id_token", token);
-                    window.location.replace(url.toString());
+                    await auth.signInWithRedirect(provider);
                 }} catch (error) {{
                     button.disabled = false;
                     alert(error && error.message ? error.message : "Google sign-in failed.");
