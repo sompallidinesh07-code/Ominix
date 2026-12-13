@@ -20,7 +20,6 @@ import json
 
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
 
 from core.config import FIREBASE_CONFIG
 
@@ -141,7 +140,7 @@ def _render_google_button() -> None:
             "appId": FIREBASE_CONFIG.get("appId", ""),
         }
     )
-    components.html(
+    st.html(
         f"""
         <style>
         .omnix-google {{
@@ -177,24 +176,21 @@ def _render_google_button() -> None:
             if (!firebase.apps.length) firebase.initializeApp(config);
             const auth = firebase.auth();
 
-            auth.getRedirectResult()
-                .then(async (result) => {{
-                    if (!result || !result.user) return;
-                    const token = await result.user.getIdToken();
-                    const url = new URL(window.top.location.href);
-                    url.searchParams.set("omnix_google_id_token", token);
-                    window.top.location.replace(url.toString());
-                }})
-                .catch((error) => {{
-                    if (error && error.code) {{
-                        alert(error.message || "Google sign-in failed.");
-                    }}
-                }});
+            if (!window.location.search.includes("omnix_google_id_token=")) {{
+                auth.getRedirectResult()
+                    .then(async (result) => {{
+                        if (!result || !result.user) return;
+                        const token = await result.user.getIdToken();
+                        const url = new URL(window.top.location.href);
+                        url.searchParams.set("omnix_google_id_token", token);
+                        window.top.location.replace(url.toString());
+                    }})
+                    .catch(() => {{}});
+            }}
 
             button.addEventListener("click", async () => {{
                 button.disabled = true;
                 try {{
-                    await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
                     const provider = new firebase.auth.GoogleAuthProvider();
                     provider.setCustomParameters({{ prompt: "select_account" }});
                     await auth.signInWithRedirect(provider);
@@ -205,9 +201,7 @@ def _render_google_button() -> None:
             }});
         }})();
         </script>
-        """,
-        height=48,
-        scrolling=False,
+        """
     )
 
 
