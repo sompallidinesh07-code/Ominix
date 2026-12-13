@@ -1,6 +1,6 @@
 # 🟣 Omnix — AI Workspace
 
-**Live app:** https://ominix.streamlit.app/
+**Live app:** https://ominix-it08.onrender.com/
 
 
 A Streamlit workspace for chatting with Gemini and Groq — with
